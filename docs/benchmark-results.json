@@ -1,0 +1,300 @@
+{
+  "report_schema_version": 1,
+  "run_id": "20261125T062904-a8b8d00d",
+  "started_at": "2026-11-25T06:29:04.150068+00:00",
+  "finished_at": "2026-11-25T06:31:46.389354+00:00",
+  "status": "complete",
+  "data_kind": "synthetic",
+  "source_rows": {
+    "customers": 200000,
+    "usage": 79588503,
+    "invoices": 2655420,
+    "tickets": 469781,
+    "events": 90402
+  },
+  "feature_rows": 1942038,
+  "parameters": {
+    "start": "2025-01-01",
+    "end": "2025-12-01",
+    "data_end_exclusive": "2026-02-01",
+    "validation_start": "2025-08-01",
+    "test_start": "2025-10-01",
+    "algorithm": "lightgbm",
+    "seed": 42,
+    "top_fraction": 0.1
+  },
+  "partitions": {
+    "train": {
+      "rows": 1254746,
+      "start": "2025-01-01",
+      "end": "2025-07-01",
+      "positives": 48166
+    },
+    "validation": {
+      "rows": 295782,
+      "start": "2025-08-01",
+      "end": "2025-09-01",
+      "positives": 13582
+    },
+    "test": {
+      "rows": 391510,
+      "start": "2025-10-01",
+      "end": "2025-12-01",
+      "positives": 20722
+    }
+  },
+  "selected_algorithm": "lightgbm",
+  "selection_metric": "validation_average_precision",
+  "evaluation_protocol": {
+    "selection_partition": "validation",
+    "test_used_for_selection": false,
+    "validation_start": "2025-08-01",
+    "test_start": "2025-10-01",
+    "top_fraction": 0.1,
+    "top_k_scope": "pooled_test_snapshots; monthly metrics rank within each month",
+    "tie_break": "stable_input_order",
+    "test_comparison_purpose": "frozen_candidate_diagnostics_only"
+  },
+  "validation_comparison": {
+    "logistic": {
+      "rows": 295782,
+      "positives": 13582,
+      "churn_rate": 0.04591895382410018,
+      "roc_auc": 0.996666911306821,
+      "average_precision": 0.9485138792081456,
+      "brier_score": 0.0084204351806468,
+      "threshold": 0.01131926274921835,
+      "precision": 0.4552554176949863,
+      "recall": 0.9914592843469298,
+      "confusion_matrix": [
+        [
+          266087,
+          16113
+        ],
+        [
+          116,
+          13466
+        ]
+      ],
+      "top_k": 29579,
+      "top_fraction": 0.1,
+      "precision_at_k": 0.4552554176949863,
+      "recall_at_k": 0.9914592843469298,
+      "lift_at_k": 9.91432469125743
+    },
+    "lightgbm": {
+      "rows": 295782,
+      "positives": 13582,
+      "churn_rate": 0.04591895382410018,
+      "roc_auc": 0.9966779051118331,
+      "average_precision": 0.9492336805690472,
+      "brier_score": 0.008320162113425875,
+      "threshold": 0.008062648631464754,
+      "precision": 0.4555104800540906,
+      "recall": 0.9920482992195553,
+      "confusion_matrix": [
+        [
+          266094,
+          16106
+        ],
+        [
+          108,
+          13474
+        ]
+      ],
+      "top_k": 29579,
+      "top_fraction": 0.1,
+      "precision_at_k": 0.4555258798471889,
+      "recall_at_k": 0.9920482992195553,
+      "lift_at_k": 9.920214680677457
+    }
+  },
+  "test_comparison": {
+    "logistic": {
+      "rows": 391510,
+      "positives": 20722,
+      "churn_rate": 0.05292840540471508,
+      "roc_auc": 0.9964021772938421,
+      "average_precision": 0.9503675940257437,
+      "brier_score": 0.009576687847168098,
+      "threshold": 0.01131926274921835,
+      "precision": 0.47877418904128727,
+      "recall": 0.9921822217932632,
+      "confusion_matrix": [
+        [
+          348405,
+          22383
+        ],
+        [
+          162,
+          20560
+        ]
+      ],
+      "top_k": 39151,
+      "top_fraction": 0.1,
+      "precision_at_k": 0.5236903271947076,
+      "recall_at_k": 0.9894315220538558,
+      "lift_at_k": 9.894315220538557
+    },
+    "lightgbm": {
+      "rows": 391510,
+      "positives": 20722,
+      "churn_rate": 0.05292840540471508,
+      "roc_auc": 0.9963957104882345,
+      "average_precision": 0.9503376469701822,
+      "brier_score": 0.009440401697882982,
+      "threshold": 0.008062648631464754,
+      "precision": 0.47823863107969866,
+      "recall": 0.9926648006949136,
+      "confusion_matrix": [
+        [
+          348346,
+          22442
+        ],
+        [
+          152,
+          20570
+        ]
+      ],
+      "top_k": 39151,
+      "top_fraction": 0.1,
+      "precision_at_k": 0.5238180378534393,
+      "recall_at_k": 0.989672811504681,
+      "lift_at_k": 9.89672811504681
+    }
+  },
+  "baseline_comparison": {
+    "baseline": "logistic",
+    "selected": "lightgbm",
+    "validation_deltas": {
+      "roc_auc": {
+        "absolute": 1.0993805012127211e-05,
+        "relative": 1.1030570883217373e-05
+      },
+      "average_precision": {
+        "absolute": 0.0007198013609016618,
+        "relative": 0.0007588727763294076
+      },
+      "brier_score": {
+        "absolute": -0.00010027306722092469,
+        "relative": -0.01190829987639931
+      },
+      "precision_at_k": {
+        "absolute": 0.0002704621522026107,
+        "relative": 0.0005940888162781096
+      },
+      "recall_at_k": {
+        "absolute": 0.0005890148726255262,
+        "relative": 0.000594088816278026
+      },
+      "lift_at_k": {
+        "absolute": 0.005889989420026609,
+        "relative": 0.0005940888162781749
+      }
+    },
+    "test_deltas": {
+      "roc_auc": {
+        "absolute": -6.466805607563408e-06,
+        "relative": -6.490156038324601e-06
+      },
+      "average_precision": {
+        "absolute": -2.9947055561474478e-05,
+        "relative": -3.151102347105416e-05
+      },
+      "brier_score": {
+        "absolute": -0.0001362861492851166,
+        "relative": -0.014231031799310186
+      },
+      "precision_at_k": {
+        "absolute": 0.0001277106587316279,
+        "relative": 0.00024386675120723623
+      },
+      "recall_at_k": {
+        "absolute": 0.0002412894508252439,
+        "relative": 0.00024386675120717475
+      },
+      "lift_at_k": {
+        "absolute": 0.002412894508253771,
+        "relative": 0.00024386675120730944
+      }
+    }
+  },
+  "performance": {
+    "build-features": {
+      "subprocess_elapsed_seconds": 96.92283449997194,
+      "started_at": "2026-11-25T06:29:05.430553+00:00",
+      "elapsed_seconds": 95.74506466597086,
+      "cpu_seconds": 95.204902,
+      "rows": 1942038,
+      "rows_per_second": 20283.426689148477,
+      "process_peak_rss_bytes": 4168941568,
+      "memory_scope": "process_lifetime_high_water_mark"
+    },
+    "train": {
+      "subprocess_elapsed_seconds": 64.70496062497841,
+      "started_at": "2026-11-25T06:30:53.919217+00:00",
+      "elapsed_seconds": 52.06986424996285,
+      "cpu_seconds": 89.29009599999999,
+      "rows": 1942038,
+      "rows_per_second": 37296.77478468528,
+      "process_peak_rss_bytes": 3384180736,
+      "memory_scope": "process_lifetime_high_water_mark"
+    }
+  },
+  "environment": {
+    "python": "3.14.2",
+    "platform": "macOS-15.8.3-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "logical_cpus": 8,
+    "git_revision": "86c572524c5607a9d938fab8c1c25d5fb646eb7f",
+    "git_dirty": true,
+    "source_sha256": {
+      "__init__.py": "baffb1b4d42cdfac813b398fda99dce69cffbc5996706dce5ae1f5e270c40379",
+      "api.py": "6eea19148c90b502304c2cf22f1b117b40c77c70351ff1c509c061b7c32bae96",
+      "cli.py": "16afc05700557745d820244a96f40286967b1970816111049a1bd4025f385530",
+      "experiments.py": "9814ee2ab9715d21b3f1db645b361e42ba784a038f03f208094adc1e0564f017",
+      "features.py": "18687f7e3e02c9b2429055e15bf0c4610f217d6e5727dd550611e8cd95116343",
+      "metrics.py": "8b419e96a2e53bd84867b45e4d0c09ac70ddfcc7715d0e421758af416de1cbf5",
+      "modeling.py": "f5b8419d530b5ab420fc213cca689e46786ef7ee6513265da3d7b975db7af465",
+      "monitoring.py": "a62b5729b7a92102a9c12eb09fc696b0bccf73c48e0278006eb262362fe67696",
+      "profiling.py": "63294c056e34ad6576ca172602c8d94f79be888caf614fbaa206abbb0592c564",
+      "schema.py": "99d24d801a72f4863539ad0ff9b895274ad9953690044359f16f4af130055330",
+      "scoring.py": "11bc243f203665aeb4d0ac4fcc76c9489c1e5eb5d6dc95d7c531873fee7b62bd"
+    },
+    "configuration_sha256": {
+      "pyproject.toml": "5548c70027f00f18503733519cfcc9cb68c9d2544fd41e811294e1602db1b60a",
+      "uv.lock": "7b315be220d2cb0d034d18d909347a99f9d3701216dba8f73a4683325f2752a6"
+    },
+    "thread_environment": {
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "MKL_NUM_THREADS": null
+    }
+  },
+  "dependencies": {
+    "pandas": "2.3.3",
+    "numpy": "2.3.5",
+    "scikit-learn": "1.8.0",
+    "joblib": "1.6.0",
+    "lightgbm": "4.7.0"
+  },
+  "fingerprints": {
+    "features_sha256": "9ee38d31dc2ca27b4ab95576ed0e225695bc030bdc3445cda43484d606d7d9c5",
+    "model_sha256": "91647f70203e877ecbd120f3de7ef61b2a8ac4a93febbed4053c5a7a5e0b9845",
+    "training_data_fingerprint": "e2ea216657cf369fc6f677526fd3e8d41c2c345969769d26f7045f7307eb9cde"
+  },
+  "reproduce": [
+    "churn",
+    "benchmark",
+    "--raw-dir",
+    "data/bundled",
+    "--output",
+    "reports/benchmarks"
+  ],
+  "limitations": [
+    "Synthetic data; no claim of real-world retention gains.",
+    "One local run; no concurrency or API latency measurements.",
+    "Correlated customer snapshots; no confidence intervals.",
+    "Dirty working tree at measurement time; source hashes identify the evaluated code."
+  ]
+}

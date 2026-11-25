@@ -95,3 +95,9 @@ def test_cli_requires_mature_labels(tmp_path):
     )
     assert result.exit_code != 0
     assert "data_end" in str(result.exception)
+
+
+def test_cli_benchmark_rejects_missing_input(tmp_path):
+    result = runner.invoke(app, ["benchmark", "--raw-dir", str(tmp_path / "missing")])
+    assert result.exit_code == 1
+    assert "Raw data directory does not exist" in result.output

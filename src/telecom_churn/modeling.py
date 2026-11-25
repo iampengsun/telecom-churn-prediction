@@ -18,8 +18,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from telecom_churn.metrics import classification_metrics
+from telecom_churn.metrics import classification_metrics, metric_deltas
 from telecom_churn.monitoring import make_reference
+from telecom_churn.profiling import RunProfile, execution_environment
 from telecom_churn.schema import (
     CATEGORICAL_FEATURES,
     FEATURES,
@@ -122,7 +123,7 @@ def write_json(path: Path, payload: dict):
     )
 
 
-# 在训练集拟合候选模型，验证集选型定阈值，最后仅评估选定模型的测试表现。
+# Select and freeze the model and thresholds on validation data before test diagnostics.
 def train(
     frame: pd.DataFrame,
     artifacts: Path,
@@ -133,6 +134,8 @@ def train(
     top_fraction: float = 0.1,  # 我门怎么也要选出10%作为高风险客户
     source_metadata: dict | None = None,
 ) -> Path:
+    profile = RunProfile()
+    candidate_profiles = {}
     if not 0 < top_fraction < 0.5:  # 将预测流失风险最高的多少比例的客户划分为高风险客户
         raise ValueError("top_fraction must be between 0 and 0.5")
 
@@ -148,6 +151,7 @@ def train(
         ["logistic", algorithm]
     ):  # 拿到这些算法分别循环，逻辑回归作为基准算法比较
         pipeline = make_pipeline(name, seed)
+        candidate_profile = RunProfile()
         pipeline.fit(tr[FEATURES], tr["churn"])  # 第一个参数是特征，第二个参数是是否流失了
         scores = pipeline.predict_proba(val[FEATURES])[:, 1]
         # 取验证分数的1-top_fraction分位数，作为候选高风险阈值。
@@ -156,6 +160,7 @@ def train(
         comparison[name] = classification_metrics(val["churn"], scores, threshold, top_fraction)
         # 缓存已经训练好的完整管道，后续直接取获胜者。
         models[name] = pipeline
+        candidate_profiles[name] = candidate_profile.snapshot(len(tr))
     # winner：验证集 Average Precision 最大的候选模型名。
     winner = max(comparison, key=lambda name: comparison[name]["average_precision"])
     model = models[winner]
@@ -169,6 +174,13 @@ def train(
     test_scores = model.predict_proba(test[FEATURES])[:, 1]
     # test_metrics：独立测试集的评估指标。
     test_metrics = classification_metrics(test["churn"], test_scores, high, top_fraction)
+    # Test results are diagnostics only: selection and thresholds are already frozen.
+    test_comparison = {}
+    for name, candidate in models.items():
+        scores = test_scores if name == winner else candidate.predict_proba(test[FEATURES])[:, 1]
+        test_comparison[name] = classification_metrics(
+            test["churn"], scores, comparison[name]["threshold"], top_fraction
+        )
 
     # importance：在验证集上打乱特征得到的置换重要性。
     importance = permutation_importance(
@@ -216,6 +228,25 @@ def train(
         "selection_metric": "validation_average_precision",
         "validation_comparison": comparison,
         "test_metrics": test_metrics,
+        "test_comparison": test_comparison,
+        "baseline_comparison": {
+            "baseline": "logistic",
+            "selected": winner,
+            "validation_deltas": metric_deltas(comparison[winner], comparison["logistic"]),
+            "test_deltas": metric_deltas(test_metrics, test_comparison["logistic"]),
+        },
+        "evaluation_protocol": {
+            "selection_partition": "validation",
+            "test_used_for_selection": False,
+            "validation_start": validation_start,
+            "test_start": test_start,
+            "top_fraction": top_fraction,
+            "top_k_scope": "pooled_test_snapshots; monthly metrics rank within each month",
+            "tie_break": "stable_input_order",
+            "test_comparison_purpose": "frozen_candidate_diagnostics_only",
+        },
+        "execution_environment": execution_environment(),
+        "candidate_profiles": candidate_profiles,
         "test_by_month": {
             str(date.date()): classification_metrics(
                 group["churn"], model.predict_proba(group[FEATURES])[:, 1], high, top_fraction
@@ -256,7 +287,6 @@ def train(
 
     # 对模型文件字节计算SHA-256；加载时重算防止损坏
     metadata["model_sha256"] = hashlib.sha256(model_path.read_bytes()).hexdigest()
-    write_json(output / "metadata.json", metadata)
 
     # scored_test：保留真实标签以便复核的测试预测明细。
     scored_test = test[["customer_id", "snapshot_date", "churn"]].copy()
@@ -264,6 +294,9 @@ def train(
     scored_test["risk_score"] = test_scores
     # 将当前表格持久化为CSV
     scored_test.to_csv(output / "test_predictions.csv", index=False)
+
+    metadata["runtime_profile"] = profile.snapshot(len(frame))
+    write_json(output / "metadata.json", metadata)
 
     # pointer原子更新当前版本时使用的临时指针文件
     # 项目每次训练模型，都会生成一个独立的版本目录，而不是覆盖原来的模型。

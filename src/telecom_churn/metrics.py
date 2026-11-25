@@ -17,9 +17,11 @@ from sklearn.metrics import (
 # threshold用于评价分类决策，top_fraction则更贴近实际业务
 def classification_metrics(y, score, threshold: float, top_fraction: float = 0.1) -> dict:
     # 把标签y和风险分数分别转为整数数组和浮点数组
-    y = np.asarray(y, dtype=int)
+    y = np.asarray(y)
     score = np.asarray(score, dtype=float)
 
+    if y.ndim != 1 or score.ndim != 1:
+        raise ValueError("Labels and scores must be one-dimensional")
     if len(y) == 0 or len(y) != len(score):  # y的整体长度和分数长度，这俩都是列表
         raise ValueError("Labels and scores must have equal nonzero lengths")
 
@@ -31,6 +33,10 @@ def classification_metrics(y, score, threshold: float, top_fraction: float = 0.1
 
     if not np.isin(y, [0, 1]).all():
         raise ValueError("Labels must be binary")
+
+    if not np.isfinite(threshold) or not 0 <= threshold <= 1:
+        raise ValueError("Threshold must be a finite value in [0, 1]")
+    y = y.astype(int)
 
     # k：按照预测流失概率从高到低排序后，选取的前k个客户。
     k = max(1, math.ceil(len(y) * top_fraction))
@@ -80,3 +86,24 @@ def classification_metrics(y, score, threshold: float, top_fraction: float = 0.1
         # Lift@K（提升倍数）：Top K客户的实际流失率是整体流失率的多少倍。
         "lift_at_k": precision_k / base_rate if positives else None,
     }
+
+
+def metric_deltas(selected: dict, baseline: dict) -> dict:
+    """Signed differences on the same population; negative Brier changes are better."""
+    result = {}
+    for name in (
+        "roc_auc",
+        "average_precision",
+        "brier_score",
+        "precision_at_k",
+        "recall_at_k",
+        "lift_at_k",
+    ):
+        value, reference = selected[name], baseline[name]
+        result[name] = {
+            "absolute": value - reference if value is not None and reference is not None else None,
+            "relative": (value - reference) / reference
+            if value is not None and reference not in (None, 0)
+            else None,
+        }
+    return result

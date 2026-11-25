@@ -10,6 +10,7 @@ from telecom_churn.features import build_dataset
 from telecom_churn.metrics import classification_metrics
 from telecom_churn.modeling import load_model, train, write_json
 from telecom_churn.monitoring import drift_report
+from telecom_churn.profiling import RunProfile, execution_environment
 from telecom_churn.schema import validate_features
 from telecom_churn.scoring import retention_list, score_customers
 
@@ -45,10 +46,13 @@ def build_features(
     end: str = "2025-12-01",
     data_end: str | None = None,
     labeled: bool = True,
+    raw_dir: Path = Path("data/bundled"),
 ):
-    frame = build_dataset(Path("data/bundled"), start, end, data_end, labeled)
+    """Build features and record elapsed time and process peak resident memory."""
+    profile = RunProfile()
+    frame = build_dataset(raw_dir, start, end, data_end, labeled)
     save_csv(frame, output)
-    source = Path("data/bundled/metadata.json")
+    source = raw_dir / "metadata.json"
     metadata = (
         json.loads(source.read_text()) if source.exists() else {"source": "external_raw_tables"}
     )
@@ -59,11 +63,48 @@ def build_features(
             "data_end_exclusive": data_end,
             "labeled": labeled,
             "rows": len(frame),
+            "runtime_profile": profile.snapshot(len(frame)),
+            "execution_environment": execution_environment(),
         }
     )
     write_json(output.with_suffix(".metadata.json"), metadata)
     # 向终端显示执行结果或输出路径。
     typer.echo(f"{output}: {len(frame)} rows")
+
+
+@app.command("benchmark")
+def benchmark(
+    raw_dir: Path = Path("data/bundled"),
+    output: Path = Path("reports/benchmarks"),
+    start: str = "2025-01-01",
+    end: str = "2025-12-01",
+    data_end: str = "2026-02-01",
+    validation_start: str = "2025-08-01",
+    test_start: str = "2025-10-01",
+    algorithm: str = "lightgbm",
+    seed: int = 42,
+    top_fraction: float = 0.1,
+):
+    """Run isolated feature and training processes without replacing the serving model."""
+    from telecom_churn.experiments import run_benchmark
+
+    try:
+        result = run_benchmark(
+            raw_dir,
+            output,
+            start,
+            end,
+            data_end,
+            validation_start,
+            test_start,
+            algorithm,
+            seed,
+            top_fraction,
+        )
+    except (ValueError, RuntimeError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(str(result))
 
 
 # 从特征文件及其元数据发起训练，并打印新模型版本目录。
