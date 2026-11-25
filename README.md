@@ -44,8 +44,6 @@
 
 ## 运行
 
-模型基线对比、Top 10% 覆盖率及全量耗时和内存测量，见[实验评估与性能测量](docs/experiments.md)。
-
 ```bash
 uv sync --frozen
 uv run --frozen churn --help
