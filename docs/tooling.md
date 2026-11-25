@@ -30,13 +30,13 @@ uv python install 3.14
 
 安装器通常把命令放到 `~/.local/bin/`。
 
-`uv python install 3.14` 安装解释器，不会替换电脑上已有的其他 Python 版本。uv 本身独立于这些解释器；它管理的 Python 通常位于项目外，项目依赖则安装到 `.venv/`。可以用 `command -v uv`、`uv python dir`、`uv cache dir` 分别查看 uv 命令、Python 安装目录和下载缓存目录。
+`uv python install 3.14` 安装解释器，不会替换电脑上已有的其他 Python 版本。uv 本身独立于这些解释器；它管理的 Python 通常位于项目外，项目依赖则安装到 `.venv/`。可以用 `uv python dir`、`uv cache dir` 分别查看Python 安装目录和下载缓存目录。
 
 然后创建练习目录：
 
 ```bash
-mkdir tool-practice
-cd tool-practice
+mkdir ~/tool-practice
+cd ~/tool-practice
 uv init --python 3.14
 uv sync
 ```
@@ -145,10 +145,9 @@ uv run python -m pytest
 uv run python -m pytest tests/test_calculator.py
 uv run python -m pytest tests/test_calculator.py::test_add
 uv run python -m pytest -k add -v
-uv run python -m pytest -x
 ```
 
-依次运行一个文件、一个函数、名称匹配 `add` 的测试，以及遇到首次失败就停止。`::` 指定文件内的测试，`-k` 按名称筛选，`-v` 显示详细结果。
+依次运行一个文件、一个函数、名称匹配 `add` 的测试。`::` 指定文件内的测试，`-k` 按名称筛选，`-v` 显示详细结果。
 
 退出码是程序结束时返回的数字。pytest 全部通过通常返回 0，测试失败等情况返回非零；后面的自动化流程会据此判断成功或失败。`skipped` 表示跳过，不能当作已经验证通过。
 

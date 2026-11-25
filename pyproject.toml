@@ -1,40 +1,51 @@
-[build-system]
-requires = ["hatchling>=1.27"]
-build-backend = "hatchling.build"
+[build-system]  # 项目构建系统配置
+requires = ["hatchling>=1.27"]  # 构建项目所需的工具及最低版本
+build-backend = "hatchling.build"  # 指定使用 Hatchling 构建项目
 
-[project]
-name = "telecom-churn-prediction"
-version = "0.1.0"
-description = "Point-in-time telecom churn prediction and retention decision support"
-readme = "README.md"
+[project]  # 项目基本信息及依赖配置
+name = "telecom-churn-prediction"  # 项目名称
+version = "0.1.0"  # 项目版本号
+description = "Point-in-time telecom churn prediction and retention decision support"  # 项目描述
+readme = "README.md"  # 指定项目说明文档
 requires-python = ">=3.14,<3.15"
-dependencies = [
-  "numpy>=2.1,<2.4", "pandas>=2.2,<3", "scikit-learn>=1.6,<1.9",
-  "joblib>=1.4,<2", "fastapi>=0.115,<0.130", "uvicorn>=0.34,<1",
-  "pydantic>=2.10,<3", "typer>=0.15,<1", "anyio>=4.8,<4.12",
-  "lightgbm>=4.5,<5"
+dependencies = [  # 项目运行时需要安装的依赖库
+  "numpy>=2.1,<2.4",
+  "pandas>=2.2,<3",
+  "scikit-learn>=1.6,<1.9",
+  "joblib>=1.4,<2",  # 模型保存、加载及并行计算
+  "fastapi>=0.115,<0.130",
+  "uvicorn>=0.34,<1",
+  "pydantic>=2.10,<3",  # 数据验证与类型管理
+  "typer>=0.15,<1",  # 命令行工具开发框架
+  "anyio>=4.8,<4.12",  # 异步并发兼容库
+  "lightgbm>=4.5,<5"  # 梯度提升树机器学习框架
 ]
 
-[dependency-groups]
-dev = ["pytest>=8.3,<10", "pytest-cov>=6,<8", "httpx>=0.28,<1", "ruff>=0.11,<1"]
+[dependency-groups]  # 开发环境依赖分组
+dev = [  # 仅用于开发、测试和代码检查的依赖
+  "pytest>=8.3,<10",
+  "pytest-cov>=6,<8",  # 测试代码覆盖率统计
+  "httpx>=0.28,<1",
+  "ruff>=0.11,<1"  # Python 代码检查与格式化工具
+]
 
-[project.scripts]
-churn = "telecom_churn.cli:app"
+[project.scripts]  # 配置安装后可执行的命令行入口
+churn = "telecom_churn.cli:app"  # 将 churn 命令映射到 cli.py 中的 app 对象
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/telecom_churn"]
+[tool.hatch.build.targets.wheel]  # Wheel 安装包构建配置
+packages = ["src/telecom_churn"]  # 指定需要打包的 Python 包目录
 
-[tool.hatch.build.targets.sdist]
-exclude = ["/data", "/artifacts", "/reports"]
+[tool.hatch.build.targets.sdist]  # 源码分发包构建配置
+exclude = ["/data", "/artifacts", "/reports"]  # 源码打包时排除这些目录
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = "-q"
+[tool.pytest.ini_options]  # Pytest 测试配置
+testpaths = ["tests"]  # 指定测试文件所在目录
+addopts = "-q"  # 默认使用简洁模式输出测试结果
 
-[tool.ruff]
-line-length = 100
-target-version = "py314"
+[tool.ruff]  # Ruff 代码检查工具配置
+line-length = 100  # 每行代码建议最多 100 个字符
+target-version = "py314"  # 按 Python 3.14 语法规则检查代码
 
-[tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501", "B008"]
+[tool.ruff.lint]  # Ruff 静态代码检查规则
+select = ["E", "F", "I", "B", "UP"]  # 启用风格、错误、导入排序、Bug 风险及语法升级检查
+ignore = ["E501", "B008"]  # 忽略行长度超限及函数参数默认值中的调用检查

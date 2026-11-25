@@ -3,8 +3,8 @@
 ## 1. 准备项目与开发工具
 
 ```bash
-mkdir telecom-churn-prediction
-cd telecom-churn-prediction
+mkdir ~/telecom-churn-prediction
+cd ~/telecom-churn-prediction
 mkdir -p src/telecom_churn tests docs data
 ```
 

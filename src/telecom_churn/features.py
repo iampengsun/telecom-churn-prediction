@@ -5,7 +5,9 @@ import pandas as pd
 
 from telecom_churn.schema import CHURN_TYPES, HORIZON_DAYS, validate_features
 
-# TABLE_COLUMNS：五张输入业务表分别需要的字段。
+# 整个文件处理的就是特征工程，即找到对本次业务数据的处理方法，生成模型所需的特征表格。
+
+# 五张输入业务表分别需要的字段。
 TABLE_COLUMNS = {
     "customers": ["customer_id", "joined_at", "contract_end", "monthly_fee", "plan_type", "region"],
     "usage": ["customer_id", "date", "data_mb", "call_minutes"],
@@ -13,7 +15,8 @@ TABLE_COLUMNS = {
     "tickets": ["ticket_id", "customer_id", "opened_at"],
     "events": ["customer_id", "event_at", "event_type"],
 }
-# DATE_COLUMNS：每张表需要解析为日期的字段。
+
+# 每张表需要解析为日期的字段。
 DATE_COLUMNS = {
     "customers": ["joined_at", "contract_end"],
     "usage": ["date"],
@@ -25,80 +28,68 @@ DATE_COLUMNS = {
 
 # 读取五张业务表，检查必填字段、日期、主外键与金额范围。
 def load_tables(raw_dir: Path) -> dict[str, pd.DataFrame]:
-    # tables：按表名索引的业务数据。
-    tables = {}
-    # 逐个处理 TABLE_COLUMNS.items() 中的元素，当前值保存为 (name, columns)。
+    tables = {}  # tables：按表名索引的业务数据
+
+    # 读5张表进入tables，只做2个基本检查（日期是否正确，customers_id是不是空）
     for name, columns in TABLE_COLUMNS.items():
-        # 计算并保存 path；按右侧表达式完成取列、计算或结果构造。
         path = raw_dir / f"{name}.csv"
-        # 检查 not path.exists()；满足条件才执行下面的分支。
         if not path.exists():
-            # 计算并保存 path；按右侧表达式完成取列、计算或结果构造。
             path = raw_dir / f"{name}.csv.gz"
-        # 计算并保存 frame；读取 CSV；由扩展名自动识别 gzip 压缩。
         frame = pd.read_csv(path, dtype={"customer_id": str})
-        # missing：输入中缺少的字段。
-        missing = set(columns) - set(frame.columns)
-        # 检查 missing；满足条件才执行下面的分支。
+        missing = set(columns) - set(frame.columns)  # 输入中缺少的字段。
         if missing:
-            # 发现不符合契约或无法继续的情况，抛出带具体原因的异常。
             raise ValueError(f"{name}: missing columns {sorted(missing)}")
-        # 逐个处理 DATE_COLUMNS[name] 中的元素，当前值保存为 col。
+
         for col in DATE_COLUMNS[name]:
             # 计算并保存 frame[col]；严格解析日期，非法日期直接报错。
             frame[col] = pd.to_datetime(frame[col], errors="raise")
             # 检查 col != 'paid_at' and frame[col].isna().any()；满足条件才执行下面的分支。
-            if col != "paid_at" and frame[col].isna().any():
-                # 发现不符合契约或无法继续的情况，抛出带具体原因的异常。
+            if (
+                col != "paid_at" and frame[col].isna().any()
+            ):  # 除了缴话费列paid_at可以空，其余列有空就异常
                 raise ValueError(f"{name}.{col} cannot be null")
-        # 检查 frame['customer_id'].isna().any()；满足条件才执行下面的分支。
-        if frame["customer_id"].isna().any():
-            # 发现不符合契约或无法继续的情况，抛出带具体原因的异常。
+        if frame["customer_id"].isna().any():  # customer_id只要空就异常
             raise ValueError(f"{name}.customer_id cannot be null")
-        # 把已解析并校验字段的表保存到字典，后续按表名取用。
+
         tables[name] = frame
-    # 取出客户维表，用于外键校验和在网客户筛选。
-    customers = tables["customers"]
-    # 逐个处理 {'customers': ['customer_id'], 'usage': ['customer_id', 'date'], 'invoices': ['invoice_id'], 'tickets': ['ticket_id']}.items() 中的元素，当前值保存为 (name, keys)。
+
     for name, keys in {
         "customers": ["customer_id"],
         "usage": ["customer_id", "date"],
         "invoices": ["invoice_id"],
         "tickets": ["ticket_id"],
-    }.items():
+    }.items():  # 5张表格中去掉了events表格
         # 检查 tables[name].duplicated(keys).any()；满足条件才执行下面的分支。
         if tables[name].duplicated(keys).any():
             # 发现不符合契约或无法继续的情况，抛出带具体原因的异常。
             raise ValueError(f"{name}: duplicate primary key {keys}")
-    # 逐个处理 tables.items() 中的元素，当前值保存为 (name, frame)。
+
+    # 以customers表为主表，检查其他表的customer_id是否都在customers表中存在
+    customers = tables["customers"]
     for name, frame in tables.items():
-        # 检查 not frame['customer_id'].isin(customers['customer_id']).all()；满足条件才执行下面的分支。
         if not frame["customer_id"].isin(customers["customer_id"]).all():
-            # 发现不符合契约或无法继续的情况，抛出带具体原因的异常。
             raise ValueError(f"{name}: unknown customer_id")
-    # 逐个处理 {'usage': ['data_mb', 'call_minutes'], 'invoices': ['amount'], 'customers': ['monthly_fee']}.items() 中的元素，当前值保存为 (name, cols)。
+
+    # 检查usage, invoices和customers表中相关的数值列字段是否为有限且非负的浮点数和小于0的值
     for name, cols in {
-        "usage": ["data_mb", "call_minutes"],
-        "invoices": ["amount"],
-        "customers": ["monthly_fee"],
+        "usage": ["data_mb", "call_minutes"],  # 流量，通话时间
+        "invoices": ["amount"],  # 账单金额
+        "customers": ["monthly_fee"],  # 月费
     }.items():
-        # 计算并保存 values；调用 tables[name][cols].to_numpy 完成本步处理。
         values = tables[name][cols].to_numpy(dtype=float)
-        # 检查 not np.isfinite(values).all() or (values < 0).any()；满足条件才执行下面的分支。
         if not np.isfinite(values).all() or (values < 0).any():
             # 发现不符合契约或无法继续的情况，抛出带具体原因的异常。
             raise ValueError(f"{name}: numeric values must be finite and nonnegative")
+
     # 取出账单表，继续检查出账、应付和实际支付日期关系。
     invoices = tables["invoices"]
-    # 检查 (invoices['due_at'] < invoices['issued_at']).any()；满足条件才执行下面的分支。
     if (invoices["due_at"] < invoices["issued_at"]).any():
         # 发现不符合契约或无法继续的情况，抛出带具体原因的异常。
         raise ValueError("Invoice due date precedes issue date")
-    # 检查 (invoices['paid_at'] < invoices['issued_at']).any()；满足条件才执行下面的分支。
     if (invoices["paid_at"] < invoices["issued_at"]).any():
         # 发现不符合契约或无法继续的情况，抛出带具体原因的异常。
         raise ValueError("Invoice payment date precedes issue date")
-    # 返回通过校验的五张业务表。
+
     return tables
 
 
@@ -115,26 +106,31 @@ def snapshot(tables: dict[str, pd.DataFrame], cutoff: pd.Timestamp) -> pd.DataFr
     cutoff = pd.Timestamp(cutoff).normalize()
     # 按 TABLE_COLUMNS 的固定顺序解包五张业务表。
     customers, usage, invoices, tickets, events = (tables[n] for n in TABLE_COLUMNS)
+
     # terminated：评分日前已经终止服务的客户编号。
     terminated = events.loc[events["event_at"] < cutoff, "customer_id"]
-    # 计算并保存 out；调用 customers.loc[(customers['joined_at'] < cutoff) & ~customers['customer_id'].isin(terminated)].set_index('customer_id').copy 完成本步处理。
+
+    # 这里为out初步贡献所有行，每行包含了joined_at和customer_id
     out = (
         customers.loc[
-            (customers["joined_at"] < cutoff) & ~customers["customer_id"].isin(terminated)
+            (customers["joined_at"] < cutoff)
+            & ~customers["customer_id"].isin(  # ~表示求反，即在网客户的基本信息
+                terminated
+            )  # isin判断已经中止合约的用户id里面
         ]
-        .set_index("customer_id")
+        .set_index("customer_id")  # 让customer_id成为out这个新的dataframe的主键
         .copy()
     )
     # 检查 out.empty；满足条件才执行下面的分支。
     if out.empty:
         # 发现不符合契约或无法继续的情况，抛出带具体原因的异常。
         raise ValueError(f"No eligible customers at {cutoff.date()}")
-    # 为本批所有在网客户写入相同的评分日期。
-    out["snapshot_date"] = cutoff
-    # 用评分日减入网日，得到在网天数。
-    out["tenure_days"] = (cutoff - out["joined_at"]).dt.days
+
+    out["snapshot_date"] = cutoff  # 为本批所有在网客户写入相同的评分日期。
+    out["tenure_days"] = (cutoff - out["joined_at"]).dt.days  # 计算在网天数。
     # 用合约到期日减评分日得到剩余天数，已到期的负值截为 0。
     out["contract_days_remaining"] = (out["contract_end"] - cutoff).dt.days.clip(lower=0)
+
     # 逐个处理 [30, 90] 中的元素，当前值保存为 days。
     for days in [30, 90]:
         # 筛出当前 30 天或 90 天窗口内的使用记录。
@@ -149,10 +145,13 @@ def snapshot(tables: dict[str, pd.DataFrame], cutoff: pd.Timestamp) -> pd.DataFr
         if days == 30:
             # 按客户累计最近 30 天通话分钟数。
             out["call_minutes_30d"] = u.groupby("customer_id")["call_minutes"].sum()
-            # active：当天流量或通话大于零的使用记录。
-            active = u[(u["data_mb"] > 0) | (u["call_minutes"] > 0)]
+
+            active = u[
+                (u["data_mb"] > 0) | (u["call_minutes"] > 0)
+            ]  # active表示当天有过流量或通话的的使用记录
             # 按客户统计有实际使用的不同日期数，而不是简单计行数。
             out["active_days_30d"] = active.groupby("customer_id")["date"].nunique()
+
     # known_invoices：评分日前已出账、当时能够知道的账单。
     known_invoices = invoices.loc[invoices["issued_at"] < cutoff]
     # unpaid：评分时已到期且当时仍未支付的账单。
@@ -201,6 +200,7 @@ def build_dataset(
         # 合并后重新校验主键，防止同一客户快照被多个分片重复提供。
         # 按行拼接各月份或分片结果，再验证特征与快照主键。
         return validate_features(pd.concat(frames, ignore_index=True), labeled=labeled)
+
     # tables：按表名索引的业务数据。
     tables = load_tables(raw_dir)
     # cutoffs：请求日期范围内的月初评分时点。
@@ -219,7 +219,7 @@ def build_dataset(
     events = tables["events"]
     # 逐个处理 cutoffs 中的元素，当前值保存为 cutoff。
     for cutoff in cutoffs:
-        # label_end：未来 30 天标签观察窗口的右边界。
+        # label_end：未来 30 天标签观察窗口的右边界。HORIZON_DAYS = 30
         label_end = cutoff + pd.Timedelta(days=HORIZON_DAYS)
         # 检查 labeled and label_end > pd.Timestamp(data_end)；满足条件才执行下面的分支。
         if labeled and label_end > pd.Timestamp(data_end):
