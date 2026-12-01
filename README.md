@@ -60,3 +60,62 @@ uv run --frozen churn serve
 ```
 
 `demo` 会生成或覆盖同名的派生文件，并新增模型版本。网页地址为 `http://127.0.0.1:8000`，接口文档为 `/docs`。如果只想练习一个阶段，按教程分别执行，不必每次重跑全流程。
+
+本地启动服务后，可以在网页完成日常操作：
+
+- 在「评分与漂移」载入内置示例或导入客户特征 JSON。评分结果可导出 CSV，漂移报告可导出 JSON。
+- 在「特征与训练」构建训练特征或使用已有的 `data/features.csv`。网页构建的特征与来源记录保存在 `data/web-features.zip`，训练优先使用该文件。
+- 训练完成后，服务会启用新模型并更新页面指标。全量构建和训练可能耗时，运行期间可继续使用已加载的模型评分，刷新页面后也可查看任务状态。
+
+特征构建和训练使用本地开发模式。生产 Compose 服务使用只读模型挂载，网页仍支持评分和漂移检查。
+
+
+
+
+typer工具+uv的pyproject.toml文件+cli.py
+
+uv run --frozen churn train
+和之前学习的下面的命令不一样
+uv run python cli.py --name Alice
+
+原因在pyproject.toml文件的里面有一段内容
+[project.scripts]  # 配置安装后可执行的命令行入口
+churn = "telecom_churn.cli:app"  # 将 churn 命令映射到 cli.py 中的 app 对象
+
+
+Makefile
+
+
+mac 需要单独执行下面的命令保证找到c++依赖的lib
+export DYLD_LIBRARY_PATH="$PWD/.venv/lib/python3.14/site-packages/sklearn/.dylibs${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+
+
+为了让项目可以顺利运行，我门需要依次执行
+make install
+	这个步骤结束后，.venv中应该使用uv安装了项目全部的依赖
+
+make features
+	在data文件夹下生成features.csv和features.metadata.json文件
+	这里放的是训练模型的时候所需要的特征
+
+make train
+	在artifacts/”版本“下生成模型，主要是model.joblib文件
+
+make serve
+	可以检验8000端口项目运行了
+
+
+到目前为止，项目已经可以在本地正常运行了。
+
+
+docker compose build   # 根据 Dockerfile 构建镜像
+docker save
+
+然后将生成的tar拷贝到另一个只有linux和docker的服务器上，
+scp 远程拷贝
+docker load xxx
+docker compose up -d   # 根据 compose.yaml 创建并启动容器
+docker compose down
+
+scp model.joblib 及其metadata
+但是训练好的模型也要拷贝到服务器上，数据不用

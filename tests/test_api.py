@@ -64,3 +64,72 @@ def test_production_requires_auth(monkeypatch, tmp_path):
     monkeypatch.setenv("CHURN_ENV", "production")
     with pytest.raises(ValueError, match="CHURN_API_KEY"):
         create_app(tmp_path, api_key="")
+
+
+def test_browser_workflow(raw_dir, tmp_path, payload):
+    import shutil
+    import time
+
+    data_dir = tmp_path / "data"
+    shutil.copytree(raw_dir, data_dir / "bundled")
+    headers = {"X-API-Key": "test-secret"}
+
+    def wait_for_job(client, job_id):
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            state = client.get("/api/v1/workflow", headers=headers).json()
+            job = state["job"]
+            assert job["id"] == job_id
+            if job["status"] != "running":
+                assert job["status"] == "succeeded", job
+                return state
+            time.sleep(0.025)
+        raise AssertionError("Workflow job timed out")
+
+    app = create_app(tmp_path / "artifacts", api_key="test-secret", data_dir=data_dir)
+    with TestClient(app) as client:
+        assert client.get("/ready").status_code == 503
+        assert client.post("/api/v1/workflow/features", json={}).status_code == 401
+        assert client.post("/api/v1/workflow/train", json={}, headers=headers).status_code == 409
+        build = client.post("/api/v1/workflow/features", json={}, headers=headers)
+        assert build.status_code == 202
+        state = wait_for_job(client, build.json()["id"])
+        assert state["feature_source"] == "web"
+        assert state["job"]["result"]["rows"] > 0
+
+        fit = client.post("/api/v1/workflow/train", json={"algorithm": "logistic"}, headers=headers)
+        assert fit.status_code == 202
+        state = wait_for_job(client, fit.json()["id"])
+        version = state["job"]["result"]["model_version"]
+        assert client.get("/ready").json()["model_version"] == version
+
+        response = client.post("/api/v1/monitor", json=payload, headers=headers)
+        assert response.status_code == 200
+        assert response.json()["model_version"] == version
+        assert response.json()["rows"] == 3
+        assert response.json()["small_sample"] is True
+        assert response.json()["features"]
+        duplicate = {"customers": payload["customers"] * 2}
+        assert client.post("/api/v1/monitor", json=duplicate, headers=headers).status_code == 422
+
+
+def test_production_disables_background_jobs(monkeypatch, model_dir, tmp_path):
+    monkeypatch.setenv("CHURN_ENV", "production")
+    with TestClient(create_app(model_dir, api_key="secret", data_dir=tmp_path)) as client:
+        headers = {"X-API-Key": "secret"}
+        state = client.get("/api/v1/workflow", headers=headers).json()
+        assert state["enabled"] is False
+        for action in ("features", "train"):
+            assert (
+                client.post(f"/api/v1/workflow/{action}", json={}, headers=headers).status_code
+                == 403
+            )
+
+
+def test_unkeyed_workflow_requires_local_browser(monkeypatch, tmp_path):
+    monkeypatch.setenv("CHURN_ENV", "development")
+    app = create_app(tmp_path / "artifacts", api_key="", data_dir=tmp_path)
+    with TestClient(app, base_url="http://external.example", client=("127.0.0.1", 5000)) as client:
+        assert client.post("/api/v1/workflow/features", json={}).status_code == 403
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 5000)) as client:
+        assert client.post("/api/v1/workflow/features", json={}).status_code == 409

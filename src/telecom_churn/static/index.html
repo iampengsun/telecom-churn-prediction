@@ -1,249 +1,123 @@
 <!doctype html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>
-      客户流失风险工作台
-    </title>
-    <link rel="stylesheet" href="/static/style.css">
-  </head>
-  <body>
-    <!-- shell：页面样式或 JavaScript 查找此区域的标识。 -->
-    <div class="shell">
-      <aside>
-        <!-- brand：页面样式或 JavaScript 查找此区域的标识。 -->
-        <div class="brand">
-          <!-- logo：页面样式或 JavaScript 查找此区域的标识。 -->
-          <span class="logo">
-            T
-          </span>
-          TELECOM
-          <small>
-            INTELLIGENCE
-          </small>
-        </div>
-        <!-- nav active：页面样式或 JavaScript 查找此区域的标识。 -->
-        <div class="nav active">
-          ◈　客户风险分析
-        </div>
-        <!-- side-bottom：页面样式或 JavaScript 查找此区域的标识。 -->
-        <div class="side-bottom">
-          CUSTOMER ANALYTICS
-          <br>
-          客户经营 · 风险洞察
-        </div>
-      </aside>
-      <main>
-        <header>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#081225">
+  <title>客户流失风险工作台</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#overview"><span class="logo" aria-hidden="true">T</span><span>电信客户分析<small>流失预测工作台</small></span></a>
+      <nav aria-label="工作台导航">
+        <a href="#overview"><span aria-hidden="true">◈</span> 模型概览</a>
+        <a href="#scoring"><span aria-hidden="true">◎</span> 评分与漂移</a>
+        <a href="#risk-list"><span aria-hidden="true">▤</span> 风险名单</a>
+        <a href="#workflow"><span aria-hidden="true">⚙</span> 特征与训练</a>
+      </nav>
+    </aside>
+    <main>
+      <header id="overview" class="hero">
+        <div class="hero-heading">
           <div>
-            <!-- eyebrow：页面样式或 JavaScript 查找此区域的标识。 -->
-            <div class="eyebrow">
-              CUSTOMER RETENTION
-            </div>
-            <h1>
-              客户流失风险工作台
-            </h1>
-            <p>
-              识别流失风险，支持有针对性的客户服务与挽留。
-            </p>
+            <h1>客户流失风险工作台</h1>
+            <p>预测未来 30 天的流失风险，按优先级查看客户与建议动作。</p>
           </div>
-          <!-- status：页面样式或 JavaScript 查找此区域的标识。 -->
-          <span id="status" class="badge">
-            连接中
-          </span>
-        </header>
-        <!-- connection：页面样式或 JavaScript 查找此区域的标识。 -->
-        <section class="connection">
-          <label for="api-key">
-            API KEY
-          </label>
-          <!-- api-key：页面样式或 JavaScript 查找此区域的标识。 -->
-          <input id="api-key" type="password" autocomplete="off" placeholder="访问密钥">
-          <!-- connect：页面样式或 JavaScript 查找此区域的标识。 -->
-          <button id="connect" class="secondary">
-            连接模型
-          </button>
-          <!-- version：页面样式或 JavaScript 查找此区域的标识。 -->
-          <span id="version">
-            —
-          </span>
+          <span id="status" class="badge" role="status">正在连接模型</span>
+        </div>
+        <div class="connection">
+          <label for="api-key">API 密钥</label>
+          <input id="api-key" type="password" autocomplete="off" placeholder="输入访问密钥">
+          <button id="connect" class="secondary">连接服务</button>
+          <span id="version" class="version">—</span>
+        </div>
+      </header>
+
+      <section class="metrics" aria-label="模型指标">
+        <article><span>模型算法</span><strong id="algorithm">—</strong><small>验证集择优</small></article>
+        <article><span>测试集 ROC-AUC</span><strong id="auc">—</strong><small>区分流失与留存</small></article>
+        <article><span>测试集 Average Precision</span><strong id="ap">—</strong><small>流失客户排序质量</small></article>
+        <article><span>测试集 Top-K Lift</span><strong id="lift">—</strong><small id="capacity">—</small></article>
+      </section>
+
+      <div id="scoring" class="workspace">
+        <section class="panel input-panel">
+          <h2>评分与漂移</h2>
+          <p class="hint">每批最多 1,000 条客户快照。漂移检查将输入分布与训练数据比较。</p>
+          <div class="actions input-actions">
+            <label class="button secondary upload">导入 JSON<input type="file" id="file" accept=".json,application/json"></label>
+            <button id="sample" class="secondary">载入示例</button>
+          </div>
+          <label class="field-label" for="payload">客户特征 JSON</label>
+          <textarea id="payload" spellcheck="false" placeholder='{"customers": [...]}'></textarea>
+          <div class="actions">
+            <button id="predict">计算客户风险 <span aria-hidden="true">→</span></button>
+            <button id="monitor" class="secondary">检查数据漂移</button>
+          </div>
+          <p id="message" class="message" role="status"></p>
         </section>
-        <!-- metrics：页面样式或 JavaScript 查找此区域的标识。 -->
-        <section class="metrics">
-          <article>
-            <label>
-              模型算法
-            </label>
-            <!-- algorithm：页面样式或 JavaScript 查找此区域的标识。 -->
-            <strong id="algorithm">
-              —
-            </strong>
-            <small>
-              验证集择优
-            </small>
-          </article>
-          <article>
-            <label>
-              测试集 ROC-AUC
-            </label>
-            <!-- auc：页面样式或 JavaScript 查找此区域的标识。 -->
-            <strong id="auc">
-              —
-            </strong>
-            <small>
-              时间外验证
-            </small>
-          </article>
-          <article>
-            <label>
-              测试集 Average Precision
-            </label>
-            <!-- ap：页面样式或 JavaScript 查找此区域的标识。 -->
-            <strong id="ap">
-              —
-            </strong>
-            <small>
-              正类排序质量
-            </small>
-          </article>
-          <article>
-            <label>
-              测试集 Top-K Lift
-            </label>
-            <!-- lift：页面样式或 JavaScript 查找此区域的标识。 -->
-            <strong id="lift">
-              —
-            </strong>
-            <!-- capacity：页面样式或 JavaScript 查找此区域的标识。 -->
-            <small id="capacity">
-              —
-            </small>
-          </article>
+
+        <section class="panel">
+          <h2>主要预测特征</h2>
+          <p class="hint">验证集置换后 Average Precision 的平均降幅。</p>
+          <div id="importance" class="importance"><p class="empty">等待模型连接</p></div>
         </section>
-        <!-- workspace：页面样式或 JavaScript 查找此区域的标识。 -->
-        <section class="workspace">
-          <!-- panel input-panel：页面样式或 JavaScript 查找此区域的标识。 -->
-          <div class="panel input-panel">
-            <!-- panel-title：页面样式或 JavaScript 查找此区域的标识。 -->
-            <div class="panel-title">
-              <h2>
-                客户风险评分
-              </h2>
-              <span>
-                01 / INPUT
-              </span>
-            </div>
-            <!-- hint：页面样式或 JavaScript 查找此区域的标识。 -->
-            <p class="hint">
-              提交客户特征，获取风险分层和服务建议。
-            </p>
-            <!-- upload：页面样式或 JavaScript 查找此区域的标识。 -->
-            <label class="upload" for="file">
-              ↑　导入请求 JSON
-              <!-- file：页面样式或 JavaScript 查找此区域的标识。 -->
-              <input type="file" id="file" accept=".json,application/json">
-            </label>
-            <!-- payload：页面样式或 JavaScript 查找此区域的标识。 -->
-            <textarea id="payload" aria-label="客户特征JSON" spellcheck="false" placeholder='{"customers": [...]}'>
-            </textarea>
-            <!-- predict：页面样式或 JavaScript 查找此区域的标识。 -->
-            <button id="predict">
-              计算客户风险
-              <span>
-                →
-              </span>
-            </button>
-            <!-- hint：页面样式或 JavaScript 查找此区域的标识。 -->
-            <p class="hint">
-              单次最多 1,000 位客户；评分范围为未来 30 天。
-            </p>
-          </div>
-          <!-- panel：页面样式或 JavaScript 查找此区域的标识。 -->
-          <div class="panel">
-            <!-- panel-title：页面样式或 JavaScript 查找此区域的标识。 -->
-            <div class="panel-title">
-              <h2>
-                主要预测特征
-              </h2>
-              <span>
-                02 / MODEL
-              </span>
-            </div>
-            <!-- hint：页面样式或 JavaScript 查找此区域的标识。 -->
-            <p class="hint">
-              验证集置换重要性 · Average Precision 降幅
-            </p>
-            <!-- importance：页面样式或 JavaScript 查找此区域的标识。 -->
-            <div id="importance" class="importance">
-              <!-- empty：页面样式或 JavaScript 查找此区域的标识。 -->
-              <p class="empty">
-                等待模型连接
-              </p>
-            </div>
-          </div>
-        </section>
-        <!-- panel results：页面样式或 JavaScript 查找此区域的标识。 -->
-        <section class="panel results">
-          <!-- panel-title：页面样式或 JavaScript 查找此区域的标识。 -->
-          <div class="panel-title">
-            <h2>
-              客户风险名单
-              <!-- count：页面样式或 JavaScript 查找此区域的标识。 -->
-              <span id="count">
-              </span>
-            </h2>
-            <!-- download：页面样式或 JavaScript 查找此区域的标识。 -->
-            <button class="secondary" id="download" disabled>
-              导出 CSV ↓
-            </button>
-          </div>
-          <!-- message：页面样式或 JavaScript 查找此区域的标识。 -->
-          <div id="message" role="status">
-          </div>
-          <!-- table-wrap：页面样式或 JavaScript 查找此区域的标识。 -->
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>
-                    客户编号
-                  </th>
-                  <th>
-                    评分日期
-                  </th>
-                  <th>
-                    风险分数
-                  </th>
-                  <th>
-                    风险等级
-                  </th>
-                  <th>
-                    业务风险信号
-                  </th>
-                  <th>
-                    建议动作
-                  </th>
-                </tr>
-              </thead>
-              <!-- results：页面样式或 JavaScript 查找此区域的标识。 -->
-              <tbody id="results">
-                <tr>
-                  <!-- empty：页面样式或 JavaScript 查找此区域的标识。 -->
-                  <td colspan="6" class="empty">
-                    提交客户特征后显示评分结果
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-        <footer>
-          风险信号依据业务规则生成；模型特征重要性展示于上方。
-        </footer>
-      </main>
-    </div>
-    <script src="/static/app.js" defer>
-    </script>
-  </body>
+      </div>
+
+      <section class="panel" id="drift-panel" hidden>
+        <div class="section-title">
+          <div><h2>数据漂移报告</h2><p id="drift-summary" class="hint"></p></div>
+          <button id="drift-download" class="secondary">导出 JSON</button>
+        </div>
+        <div class="table-wrap">
+          <table><thead><tr><th>特征</th><th>指标</th><th>数值</th><th>状态</th></tr></thead><tbody id="drift-results"></tbody></table>
+        </div>
+      </section>
+
+      <section class="panel" id="risk-list">
+        <div class="section-title">
+          <div><h2>客户风险名单 <span id="count"></span></h2><p class="hint" id="risk-summary">按风险分数降序排列。</p></div>
+          <button class="secondary" id="download" disabled>导出 CSV</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>客户编号</th><th>评分日期</th><th>风险分数</th><th>风险等级</th><th>业务风险信号</th><th>建议动作</th></tr></thead>
+            <tbody id="results"><tr><td colspan="6" class="empty">提交客户特征后显示评分结果</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="workflow">
+        <div class="section-title">
+          <div><h2>特征与训练</h2><p id="workflow-hint" class="hint">正在读取后台任务状态。</p></div>
+          <span id="job-badge" class="badge" aria-hidden="true">待连接</span>
+        </div>
+        <div class="job-grid">
+          <form id="features-form">
+            <fieldset disabled>
+              <legend>构建训练特征</legend>
+              <label>首个快照日期<input type="date" name="start" value="2025-01-01" required></label>
+              <label>末个快照日期<input type="date" name="end" value="2025-12-01" required></label>
+              <label>源数据可用截止日<input type="date" name="data_end" value="2026-02-01" required></label>
+              <button type="submit">构建特征</button>
+            </fieldset>
+          </form>
+          <form id="train-form">
+            <fieldset disabled>
+              <legend>训练并启用模型</legend>
+              <label>候选算法<select name="algorithm"><option value="lightgbm">LightGBM</option><option value="logistic">逻辑回归</option><option value="hist_gradient_boosting">直方图梯度提升</option></select></label>
+              <label>验证集起始日<input type="date" name="validation_start" value="2025-08-01" required></label>
+              <label>测试集起始日<input type="date" name="test_start" value="2025-10-01" required></label>
+              <button type="submit">开始训练</button>
+            </fieldset>
+          </form>
+        </div>
+        <p id="job-message" class="message" role="status"></p>
+      </section>
+    </main>
+  </div>
+</body>
 </html>

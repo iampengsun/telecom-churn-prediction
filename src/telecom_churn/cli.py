@@ -6,7 +6,7 @@ from typing import Annotated
 import pandas as pd
 import typer
 
-from telecom_churn.features import build_dataset
+from telecom_churn.features import build_dataset, feature_metadata
 from telecom_churn.metrics import classification_metrics
 from telecom_churn.modeling import load_model, train, write_json
 from telecom_churn.monitoring import drift_report
@@ -48,19 +48,8 @@ def build_features(
 ):
     frame = build_dataset(Path("data/bundled"), start, end, data_end, labeled)
     save_csv(frame, output)
-    source = Path("data/bundled/metadata.json")
-    metadata = (
-        json.loads(source.read_text()) if source.exists() else {"source": "external_raw_tables"}
-    )
-    metadata.update(
-        {
-            "feature_start": start,
-            "feature_end": end,
-            "data_end_exclusive": data_end,
-            "labeled": labeled,
-            "rows": len(frame),
-        }
-    )
+    metadata = feature_metadata(Path("data/bundled"), start, end, data_end, labeled)
+    metadata["rows"] = len(frame)
     write_json(output.with_suffix(".metadata.json"), metadata)
     # 向终端显示执行结果或输出路径。
     typer.echo(f"{output}: {len(frame)} rows")

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import numpy as np
@@ -244,3 +245,16 @@ def build_dataset(
         frames.append(frame)
     # 按行拼接各月份或分片结果，再验证特征与快照主键。
     return validate_features(pd.concat(frames, ignore_index=True), labeled=labeled)
+
+
+def feature_metadata(raw_dir: Path, start: str, end: str, data_end: str | None, labeled: bool):
+    source = raw_dir / "metadata.json"
+    metadata = (
+        json.loads(source.read_text(encoding="utf-8"))
+        if source.exists()
+        else {"source": "external_raw_tables"}
+    )
+    metadata.update(
+        feature_start=start, feature_end=end, data_end_exclusive=data_end, labeled=labeled
+    )
+    return metadata

@@ -17,3 +17,5 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+# docker compose build   # 根据 Dockerfile 构建镜像
+# docker compose up -d   # 根据 compose.yaml 创建并启动容器
