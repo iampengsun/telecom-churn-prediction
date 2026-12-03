@@ -185,3 +185,25 @@ fieldset button { justify-self: start; align-self: end; }
   .workspace, .job-grid { grid-template-columns: minmax(0, 1fr); }
   .panel { padding: 16px; }
 }
+
+body { background: linear-gradient(155deg, #071322, #11182c 60%, #101d30); color: var(--text); }
+.hero { background: radial-gradient(ellipse at 95% 0, #433469, transparent 58%), linear-gradient(120deg, #103b45, #15213e 75%); }
+nav a:nth-child(2) span, #scoring h2 { color: var(--cyan); }
+nav a:nth-child(3) span, #risk-list h2 { color: var(--amber); }
+nav a:nth-child(4) span, #reports h2 { color: var(--green); }
+nav a:nth-child(5) span, #workflow h2 { color: var(--purple); }
+.report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 14px; margin-top: 18px; }
+.report-grid fieldset { grid-template-columns: 1fr; align-content: start; background: var(--input); }
+.report-grid input { min-width: 0; }
+.report-grid output, #demo-status { color: var(--cyan); font-size: 13px; }
+#demo-status:empty { display: none; }
+
+nav a[aria-current="page"] { background: #1b3150; color: var(--cyan); }
+
+.next { display: inline-block; margin-top: 18px; color: var(--cyan); font-weight: 650; }
+.next:hover { text-decoration: underline; }
+#features-form, #train-form { margin-top: 18px; }
+
+.model-options { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px 22px; height: auto; }
+.model-options label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.model-options input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--cyan); }

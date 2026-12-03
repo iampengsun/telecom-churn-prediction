@@ -8,14 +8,17 @@ from pathlib import Path
 from uuid import uuid4
 
 import pandas as pd
+import psycopg
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from telecom_churn.modeling import load_model
 from telecom_churn.monitoring import drift_report
+from telecom_churn.outcomes import record_predictions
 from telecom_churn.schema import Prediction, PredictRequest, validate_features
 from telecom_churn.scoring import score_customers
+from telecom_churn.web_reports import reports_router
 from telecom_churn.web_workflow import workflow_router
 
 # 创建了一个用来记录日志的对象
@@ -32,11 +35,7 @@ def create_app(
     path = model_path or Path(os.getenv("CHURN_MODEL_PATH", "artifacts"))
     # .evn中获取模型的key
     expected_key = api_key if api_key is not None else os.getenv("CHURN_API_KEY", "")
-    # .env中获取环境（生产production和开发development）
-    environment = os.getenv("CHURN_ENV", "development")
-    # 如果是生产环境（项目要上线了）必须有API Key
-    if environment == "production" and not expected_key:
-        raise ValueError("CHURN_API_KEY is required in production")
+    database_url = os.getenv("CHURN_DATABASE_URL")
 
     @asynccontextmanager  # 将下面的函数转换为异步上下文管理器，注册为fastapi的生命周期
     async def lifespan(app: FastAPI):
@@ -78,6 +77,8 @@ def create_app(
         response = await call_next(
             request
         )  # 将请求传递给下游中间件或对应的路由函数，等处理完成获取响应结果
+        if request.url.path in workbench_paths or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-store"
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Content-Type-Options"] = "nosniff"  # 禁止浏览器自行猜测响应内容类型
         logger.info(
@@ -109,9 +110,20 @@ def create_app(
     def predict(payload: PredictRequest, bundle=Depends(get_bundle)):
         frame = pd.DataFrame([row.model_dump() for row in payload.customers])
         try:
-            return score_customers(frame, bundle).to_dict("records")
+            scores = score_customers(frame, bundle)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if database_url:
+            try:
+                record_predictions(
+                    database_url, scores, frame, bundle["metadata"]["thresholds"]["high"]
+                )
+            except psycopg.Error as exc:
+                logger.error("prediction_history_write_failed error_type=%s", type(exc).__name__)
+                raise HTTPException(
+                    status_code=503, detail="Prediction history unavailable"
+                ) from exc
+        return scores.to_dict("records")
 
     @app.post("/api/v1/monitor", dependencies=[Depends(authenticate)])
     def monitor(payload: PredictRequest, bundle=Depends(get_bundle)):
@@ -122,16 +134,17 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {**report, "model_version": bundle["metadata"]["model_version"]}
 
-    app.include_router(
-        workflow_router(
-            app, authenticate, path, data_dir, environment == "development", bool(expected_key)
-        )
-    )
+    app.include_router(reports_router(authenticate, get_bundle, data_dir, database_url))
+    app.include_router(workflow_router(app, authenticate, path, data_dir, bool(expected_key)))
 
     # include_in_schema=False不将该接口纳入OpenAPI Schema
-    @app.get("/", include_in_schema=False)
+    workbench_paths = ("/", "/overview", "/scoring", "/risk-list", "/reports", "/workflow")
+
     def index():
         return FileResponse(STATIC / "index.html")
+
+    for route in workbench_paths:
+        app.add_api_route(route, index, methods=["GET"], include_in_schema=False)
 
     # 用于FastAPI挂载静态文件目录，让浏览器可以直接访问服务器上的CSS、JS、图片等文件
     app.mount("/static", StaticFiles(directory=STATIC), name="static")

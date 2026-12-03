@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
@@ -10,6 +11,7 @@ from telecom_churn.features import build_dataset, feature_metadata
 from telecom_churn.metrics import classification_metrics
 from telecom_churn.modeling import load_model, train, write_json
 from telecom_churn.monitoring import drift_report
+from telecom_churn.outcomes import evaluate_outcomes, load_outcome_events, record_predictions
 from telecom_churn.schema import validate_features
 from telecom_churn.scoring import retention_list, score_customers
 
@@ -89,8 +91,46 @@ def score(
     features: Annotated[Path, typer.Option()],
     output: Path = Path("reports/scores.csv"),
     model: Path = Path("artifacts"),
+    database_url: Annotated[str | None, typer.Option(envvar="CHURN_DATABASE_URL")] = None,
 ):
-    save_csv(score_customers(read_features(features), load_model(model)), output)
+    frame = read_features(features)
+    bundle = load_model(model)
+    scores = score_customers(frame, bundle)
+    if database_url:
+        record_predictions(database_url, scores, frame, bundle["metadata"]["thresholds"]["high"])
+    save_csv(scores, output)
+    typer.echo(str(output))
+
+
+@app.command("evaluate-outcomes")
+def outcome_report(
+    data_end: Annotated[
+        str, typer.Option(help="Exclusive date through which events are complete.")
+    ],
+    database_url: Annotated[str, typer.Option(envvar="CHURN_DATABASE_URL")],
+    events: Path = Path("data/bundled"),
+    output: Path = Path("reports/outcomes.json"),
+    labels_output: Path | None = None,
+    top_fraction: float = 0.1,
+):
+    """Evaluate saved predictions once their outcome windows have matured."""
+    try:
+        cutoff = date.fromisoformat(data_end)
+    except ValueError as exc:
+        raise typer.BadParameter("Use YYYY-MM-DD for --data-end") from exc
+    if cutoff.isoformat() != data_end:
+        raise typer.BadParameter("Use YYYY-MM-DD for --data-end")
+    outputs = [output.resolve()]
+    if labels_output is not None:
+        outputs.append(labels_output.resolve())
+    if len(outputs) != len(set(outputs)) or events.resolve() in outputs:
+        raise typer.BadParameter("Use separate paths for inputs and outputs")
+    report, labels = evaluate_outcomes(
+        database_url, load_outcome_events(events), cutoff, top_fraction
+    )
+    if labels_output is not None:
+        save_csv(labels, labels_output)
+    write_json(output, report)
     typer.echo(str(output))
 
 

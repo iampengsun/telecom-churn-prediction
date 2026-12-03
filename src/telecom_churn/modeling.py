@@ -10,13 +10,15 @@ from uuid import uuid4
 import joblib
 import numpy as np
 import pandas as pd
+from catboost import CatBoostClassifier
 from lightgbm import LGBMClassifier
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from xgboost import XGBClassifier
 
 from telecom_churn.metrics import classification_metrics
 from telecom_churn.monitoring import make_reference
@@ -88,6 +90,32 @@ def make_pipeline(algorithm: str, seed: int) -> Pipeline:
             early_stopping=False,  # 禁用提前停止，不根据验证表现提前结束训练
             random_state=seed,  # 设置随机种子，使算法中的随机过程具有可复现性
         )
+    elif algorithm == "random_forest":
+        estimator = RandomForestClassifier(
+            n_estimators=150, max_depth=14, min_samples_leaf=5, random_state=seed, n_jobs=2
+        )
+    elif algorithm == "xgboost":
+        estimator = XGBClassifier(
+            n_estimators=180,
+            max_depth=4,
+            learning_rate=0.05,
+            tree_method="hist",
+            eval_metric="logloss",
+            n_jobs=2,
+            random_state=seed,
+        )
+    elif algorithm == "catboost":
+        preprocess = "passthrough"
+        estimator = CatBoostClassifier(
+            iterations=180,
+            depth=5,
+            learning_rate=0.05,
+            cat_features=CATEGORICAL_FEATURES,
+            verbose=False,
+            allow_writing_files=False,
+            thread_count=2,
+            random_seed=seed,
+        )
     elif algorithm == "lightgbm":
         estimator = LGBMClassifier(
             n_estimators=180,  # 提升迭代次数，二分类任务中最多构建180棵决策树
@@ -128,10 +156,12 @@ def train(
     artifacts: Path,
     validation_start: str = "2025-08-01",
     test_start: str = "2025-10-01",
-    algorithm: str = "lightgbm",
+    algorithm: str | list[str] = "lightgbm",
     seed: int = 42,
     top_fraction: float = 0.1,  # 我门怎么也要选出10%作为高风险客户
     source_metadata: dict | None = None,
+    *,
+    compare_baseline: bool = True,
 ) -> Path:
     if not 0 < top_fraction < 0.5:  # 将预测流失风险最高的多少比例的客户划分为高风险客户
         raise ValueError("top_fraction must be between 0 and 0.5")
@@ -141,12 +171,14 @@ def train(
     # 分离出训练、验证和测试
     tr, val, test = (parts[n] for n in ["train", "validation", "test"])
 
-    models = {}  # 保存已经训练完成的模型Pipeline对象
+    best_ap = -1.0
     comparison = {}  # 保存各个模型在验证集上的评估指标
-    # ⚠️下面的for一般只做两次，一次是逻辑回归，一次是其它模型。当算法本身就选了逻辑回归，它去重复只循环一次。
-    for name in dict.fromkeys(
-        ["logistic", algorithm]
-    ):  # 拿到这些算法分别循环，逻辑回归作为基准算法比较
+    candidates = [algorithm] if isinstance(algorithm, str) else algorithm
+    if not candidates:
+        raise ValueError("Select at least one algorithm")
+    if compare_baseline:
+        candidates = ["logistic", *candidates]
+    for name in dict.fromkeys(candidates):
         pipeline = make_pipeline(name, seed)
         pipeline.fit(tr[FEATURES], tr["churn"])  # 第一个参数是特征，第二个参数是是否流失了
         scores = pipeline.predict_proba(val[FEATURES])[:, 1]
@@ -154,11 +186,9 @@ def train(
         threshold = float(np.quantile(scores, 1 - top_fraction))
         # 保存当前候选的验证指标，用于按AP选择模型。
         comparison[name] = classification_metrics(val["churn"], scores, threshold, top_fraction)
-        # 缓存已经训练好的完整管道，后续直接取获胜者。
-        models[name] = pipeline
-    # winner：验证集 Average Precision 最大的候选模型名。
-    winner = max(comparison, key=lambda name: comparison[name]["average_precision"])
-    model = models[winner]
+        ap = comparison[name]["average_precision"]
+        if ap > best_ap:
+            best_ap, winner, model = ap, name, pipeline
 
     # high：验证集分数确定的高风险阈值。
     high = comparison[winner]["threshold"]
@@ -202,8 +232,9 @@ def train(
         name: importlib.metadata.version(name)
         for name in ["pandas", "numpy", "scikit-learn", "joblib"]
     }
-    if "lightgbm" in models:  # 仅在实际训练LightGBM时记录其安装版本。
-        versions["lightgbm"] = importlib.metadata.version("lightgbm")
+    for package in ("lightgbm", "xgboost", "catboost"):
+        if package in comparison:
+            versions[package] = importlib.metadata.version(package)
 
     metadata = {
         "model_version": version,
@@ -213,7 +244,9 @@ def train(
         "seed": seed,
         "features": FEATURES,
         "thresholds": {"high": high, "medium": medium},
-        "selection_metric": "validation_average_precision",
+        "selection_metric": "validation_average_precision"
+        if compare_baseline or len(comparison) > 1
+        else "user_selected",
         "validation_comparison": comparison,
         "test_metrics": test_metrics,
         "test_by_month": {

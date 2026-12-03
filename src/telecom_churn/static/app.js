@@ -1,4 +1,33 @@
 const $ = id => document.getElementById(id);
+const navLinks = [...document.querySelectorAll('nav a')];
+const pagePaths = navLinks.map(link => link.pathname);
+
+function renderPage() {
+  const path = location.pathname;
+  for (const panel of document.querySelectorAll('[data-page]')) {
+    panel.hidden = !panel.dataset.page.split(' ').includes(path);
+  }
+  for (const link of navLinks) {
+    if (link.pathname === path) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  window.scrollTo(0, 0);
+}
+
+const legacyPath = '/' + location.hash.slice(1);
+if (location.pathname === '/' && pagePaths.includes(legacyPath) && location.hash) {
+  history.replaceState(null, '', legacyPath);
+}
+document.addEventListener('click', event => {
+  const link = event.target.closest('a');
+  if (!link || link.origin !== location.origin || !pagePaths.includes(link.pathname) || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (location.pathname !== link.pathname) history.pushState(null, '', link.pathname);
+  renderPage();
+});
+window.addEventListener('popstate', renderPage);
+renderPage();
+
 const labels = {
   usage_trend: '流量变化趋势', complaints_30d: '近 30 天投诉次数',
   active_days_30d: '近 30 天活跃天数', usage_mb_30d: '近 30 天流量',
@@ -25,11 +54,12 @@ async function api(path, body) {
     options.body = JSON.stringify(body);
   }
   const response = await fetch(path, options);
+  if (response.ok && response.headers.get('Content-Type')?.includes('application/zip')) return response.blob();
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = data?.detail;
-    if (response.status === 401) throw new Error('请输入有效的 API 密钥。');
-    if (response.status === 503) throw new Error('暂无可用模型。可在本地构建特征并训练模型。');
+    if (response.status === 401) throw new Error(key ? '密钥无效' : '未连接');
+    if (response.status === 503 && detail === 'Model unavailable') throw new Error('暂无可用模型。可在本地构建特征并训练模型。');
     throw new Error(Array.isArray(detail)
       ? detail.map(item => `${item.loc.join(' › ')}：${item.msg}`).join('；')
       : detail ?? `请求失败（${response.status}）`);
@@ -47,9 +77,20 @@ function element(tag, text, className = '') {
 function renderModel(meta) {
   const m = meta.test_metrics;
   $('version').textContent = meta.model_version;
-  $('algorithm').textContent = {
-    logistic: '逻辑回归', lightgbm: 'LightGBM', hist_gradient_boosting: '直方图梯度提升'
-  }[meta.selected_algorithm] ?? meta.selected_algorithm;
+  const names = {xgboost: 'XGBoost', catboost: 'CatBoost', logistic: '逻辑回归', lightgbm: 'LightGBM', random_forest: '随机森林', hist_gradient_boosting: '直方图梯度提升'};
+  $('algorithm').textContent = names[meta.selected_algorithm] ?? meta.selected_algorithm;
+  const comparisons = Object.entries(meta.validation_comparison ?? {})
+    .sort((a, b) => b[1].average_precision - a[1].average_precision);
+  $('comparison-rows').replaceChildren(...comparisons.map(([name, metrics]) => {
+    const row = document.createElement('tr');
+    for (const value of [names[name] ?? name, metrics.average_precision, metrics.roc_auc, metrics.lift_at_k,
+      name === meta.selected_algorithm ? '已启用' : '—']) {
+      row.append(element('td', typeof value === 'number' ? value.toFixed(4) : value ?? '—'));
+    }
+    return row;
+  }));
+  $('comparison-version').textContent = meta.model_version;
+  $('comparison').hidden = comparisons.length === 0;
   $('auc').textContent = m.roc_auc?.toFixed(3) ?? '—';
   $('ap').textContent = m.average_precision?.toFixed(3) ?? '—';
   $('lift').textContent = m.lift_at_k == null ? '—' : `${m.lift_at_k.toFixed(2)}×`;
@@ -79,20 +120,20 @@ async function connectModel() {
     $('status').dataset.state = 'succeeded';
   } catch (error) {
     if (attempt !== connectionAttempt) return;
-    $('status').textContent = '模型未就绪';
+    $('status').textContent = error.message;
     $('status').dataset.state = 'failed';
     for (const id of ['version', 'algorithm', 'auc', 'ap', 'lift', 'capacity']) $(id).textContent = '—';
+    $('comparison').hidden = true;
     $('importance').replaceChildren(element('p', error.message, 'empty'));
   }
 }
 
 function renderWorkflow(state) {
-  const {job, can_build, can_train, enabled, feature_source} = state;
+  const {job, can_build, can_train, feature_source} = state;
   const running = job?.status === 'running';
-  $('features-form').querySelector('fieldset').disabled = !can_build || running;
-  $('train-form').querySelector('fieldset').disabled = !can_train || !feature_source || running;
-  $('workflow-hint').textContent = !enabled ? '特征构建和训练仅在本地开发模式可用。'
-    : [
+  $('features-form').querySelector('button[type=submit]').disabled = !can_build || running;
+  $('train-form').querySelector('button[type=submit]').disabled = !can_train || !feature_source || running;
+  $('workflow-hint').textContent = [
       can_build ? '按月初生成客户快照和 30 天流失标签。' : '原始数据目录不可用。',
       !can_train ? '当前模型路径指向固定版本。'
         : {web: '训练将使用网页生成的特征。', cli: '训练将使用已有的 features.csv。'}[feature_source]
@@ -123,7 +164,8 @@ async function refreshWorkflow() {
     renderWorkflow(state);
     if (state.job?.status === 'running') workflowTimer = setTimeout(refreshWorkflow, 2000);
   } catch (error) {
-    for (const form of ['features-form', 'train-form']) $(form).querySelector('fieldset').disabled = true;
+    for (const form of ['features-form', 'train-form']) $(form).querySelector('button[type=submit]').disabled = true;
+    $('workflow-hint').textContent = '连接服务后可构建特征和开始训练。';
     $('job-message').textContent = error.message;
     $('job-message').dataset.state = 'failed';
   }
@@ -132,8 +174,16 @@ async function refreshWorkflow() {
 for (const [formId, action] of [['features-form', 'features'], ['train-form', 'train']]) {
   $(formId).addEventListener('submit', async event => {
     event.preventDefault();
-    const body = Object.fromEntries(new FormData(event.currentTarget));
-    for (const id of ['features-form', 'train-form']) $(id).querySelector('fieldset').disabled = true;
+    const fields = new FormData(event.currentTarget);
+    const body = Object.fromEntries(fields);
+    if (action === 'train') {
+      body.algorithm = fields.getAll('algorithm');
+      if (!body.algorithm.length) {
+        $('job-message').textContent = '请至少勾选一个模型。';
+        return;
+      }
+    }
+    for (const id of ['features-form', 'train-form']) $(id).querySelector('button[type=submit]').disabled = true;
     try {
       await api(`/api/v1/workflow/${action}`, body);
       await refreshWorkflow();
@@ -210,7 +260,7 @@ function renderScores(result) {
   $('count').textContent = `${rows.length} 条`;
   $('risk-summary').textContent = Object.entries(totals).map(([risk, count]) => `${riskLabels[risk]} ${count} 条`).join(' · ');
   $('download').disabled = false;
-  showMessage(`评分完成，共 ${rows.length} 条。见下方风险名单。`, 'succeeded');
+  showMessage(`评分完成，共 ${rows.length} 条。请打开左侧「风险名单」查看。`, 'succeeded');
 }
 
 function renderDrift(report) {
@@ -253,7 +303,7 @@ for (const [button, path, render, progress] of [
       render(await api(`/api/v1/${path}`, body));
     } catch (error) {
       const detail = error instanceof SyntaxError ? '请输入有效的客户特征 JSON。' : error.message;
-      showMessage(detail + (button === 'predict' && rows.length ? ' 下方保留上一次成功的评分结果。'
+      showMessage(detail + (button === 'predict' && rows.length ? ' 「风险名单」中保留了上一次成功的评分结果。'
         : button === 'monitor' && drift ? ' 下方保留上一次成功的漂移报告。' : ''), 'failed');
     } finally {
       $('predict').disabled = $('monitor').disabled = false;
@@ -285,3 +335,52 @@ $('drift-download').addEventListener('click', () => {
 });
 
 void connect();
+
+$('demo').addEventListener('click', async () => {
+  $('demo').disabled = true;
+  $('demo-status').textContent = '正在使用 160 名样本客户构建特征、训练、评分并生成报告…';
+  try {
+    const archive = await api('/api/v1/demo', {});
+    download(archive, 'churn-demo.zip', 'application/zip');
+    $('demo-status').textContent = '演示完成。压缩包内含特征、评分、漂移报告及回访名单。';
+  } catch (error) {
+    $('demo-status').textContent = error.message;
+  } finally {
+    $('demo').disabled = false;
+  }
+});
+
+for (const [id, route] of [['evaluate-form', 'evaluate'], ['outcomes-form', 'evaluate-outcomes'], ['retention-form', 'retention-list']]) {
+  $(id).addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button');
+    const output = form.querySelector('output');
+    const fields = Object.fromEntries(new FormData(form));
+    button.disabled = true;
+    output.textContent = '正在处理…';
+    try {
+      if (route === 'retention-list') {
+        if (!rows.length) throw new Error('请先在评分与漂移中计算客户风险。');
+        fields.scores = rows;
+      }
+      for (const [key, value] of Object.entries(fields)) {
+        if (value instanceof File) fields[key] = await value.text();
+      }
+      const result = await api('/api/v1/' + route, fields);
+      if (route === 'retention-list') {
+        download('\uFEFF' + result.csv, 'retention.csv', 'text/csv;charset=utf-8');
+        output.textContent = `符合回访条件的客户共 ${result.rows} 名，已导出名单。`;
+      } else {
+        download(JSON.stringify(result, null, 2), route + '.json', 'application/json');
+        output.textContent = route === 'evaluate-outcomes'
+          ? `已核对 ${result.predictions} 条评分，其中 ${result.mature} 条已到观察期。`
+          : `评估完成，ROC-AUC 为 ${result.metrics.roc_auc?.toFixed(3) ?? '不可计算'}。`;
+      }
+    } catch (error) {
+      output.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+}

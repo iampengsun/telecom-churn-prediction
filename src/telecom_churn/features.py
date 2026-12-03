@@ -188,6 +188,17 @@ def snapshot(tables: dict[str, pd.DataFrame], cutoff: pd.Timestamp) -> pd.DataFr
 
 
 # 按月构建特征和未来 30 天标签；分片数据逐片处理后合并。
+def churned_customers(
+    events: pd.DataFrame, cutoff: pd.Timestamp, label_end: pd.Timestamp
+) -> pd.Series:
+    return events.loc[
+        (events["event_at"] >= cutoff)
+        & (events["event_at"] < label_end)
+        & events["event_type"].isin(CHURN_TYPES),
+        "customer_id",
+    ]
+
+
 def build_dataset(
     raw_dir: Path, start: str, end: str, data_end: str | None, labeled: bool = True
 ) -> pd.DataFrame:
@@ -231,12 +242,7 @@ def build_dataset(
         # 检查 labeled；满足条件才执行下面的分支。
         if labeled:
             # churned：标签观察窗口内发生主动流失的客户编号。
-            churned = events.loc[
-                (events["event_at"] >= cutoff)
-                & (events["event_at"] < label_end)
-                & events["event_type"].isin(CHURN_TYPES),
-                "customer_id",
-            ]
+            churned = churned_customers(events, cutoff, label_end)
             # 客户出现在未来观察窗的主动流失集合时标记 1，否则标记 0。
             frame["churn"] = frame["customer_id"].isin(churned).astype(int)
             # 记录该行标签何时完全成熟，供时间分区防泄漏使用。

@@ -11,6 +11,7 @@ htmlcov/
 .env
 /data/*
 !/data/bundled/
+!/data/scoring-drift-sample.json
 artifacts/
 reports/
 dist/

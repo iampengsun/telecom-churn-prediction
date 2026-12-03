@@ -94,7 +94,9 @@ def test_constant_feature_drift(latest):
     assert next(r for r in report["features"] if r["feature"] == "monthly_fee")["status"] == "alert"
 
 
-@pytest.mark.parametrize("algorithm", ["hist_gradient_boosting", "lightgbm"])
+@pytest.mark.parametrize(
+    "algorithm", ["hist_gradient_boosting", "lightgbm", "random_forest", "xgboost", "catboost"]
+)
 def test_alternative_algorithms(features, algorithm):
     model = make_pipeline(algorithm, 42)
     part = features.head(400)

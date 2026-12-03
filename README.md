@@ -64,11 +64,38 @@ uv run --frozen churn serve
 本地启动服务后，可以在网页完成日常操作：
 
 - 在「评分与漂移」载入内置示例或导入客户特征 JSON。评分结果可导出 CSV，漂移报告可导出 JSON。
-- 在「特征与训练」构建训练特征或使用已有的 `data/features.csv`。网页构建的特征与来源记录保存在 `data/web-features.zip`，训练优先使用该文件。
+- 在「准备数据」构建训练特征，然后到「选模型并训练」勾选逻辑回归、随机森林、LightGBM、直方图梯度提升、XGBoost 或 CatBoost，可一次训练多个模型并比较验证集 AP。也可使用已有的 `data/features.csv`。网页构建的特征与来源记录保存在 `data/web-features.zip`，训练优先使用该文件。
 - 训练完成后，服务会启用新模型并更新页面指标。全量构建和训练可能耗时，运行期间可继续使用已加载的模型评分，刷新页面后也可查看任务状态。
 
-特征构建和训练使用本地开发模式。生产 Compose 服务使用只读模型挂载，网页仍支持评分和漂移检查。
+在工作台输入 .env 中的 CHURN_API_KEY 后可构建特征、训练、评分、检查漂移、评估和导出回访名单。演示使用独立的样本模型，结果可下载。
 
+### 用真实流失评估历史评分
+
+Docker Compose 使用 `postgres:18.6-alpine3.24`，并将 `postgres_data` 数据卷挂载到
+`/var/lib/postgresql` 保存历史评分。已有 PostgreSQL 16 数据时，需先备份并迁移到 18。
+首次运行时，
+将 `.env.example` 复制为 `.env`，填入 `CHURN_API_KEY` 和 `POSTGRES_PASSWORD`，
+然后执行 `docker compose up -d --build`。Compose 中的 API 和网页评分会自动写入数据库。
+同一客户、评分日和模型版本保留第一次评分，重复请求不会增加评估样本。
+
+在宿主机运行命令行时，设置 `PGPASSWORD` 为 `.env` 中的 PostgreSQL 密码。通过
+`CHURN_DATABASE_URL` 或 `--database-url` 将批量评分和效果评估指向同一个数据库。
+
+```bash
+export CHURN_DATABASE_URL=postgresql://churn@127.0.0.1:5433/churn
+uv run --frozen churn score --features data/latest.csv
+uv run --frozen churn evaluate-outcomes \
+  --events data/bundled --data-end 2026-02-01 \
+  --output reports/outcomes.json --labels-output reports/prediction-outcomes.csv
+```
+
+`--events` 接受终止事件 CSV、CSV.GZ 或原始数据目录（含项目的分片布局）。
+`--data-end` 是已确认事件收齐的日期右边界，该日期当天不含在内。每条预测用评分日起
+30 天内的主动销户、携号转出打标签。窗口尚未成熟的记录标为 `pending`，在 CSV 中留空流失标签，
+不计入效果指标。每次评估按提供的事件重新计算标签，可用于事件补录后的复算。
+
+JSON 包含各模型版本的汇总，以及按评分日和区域的 ROC-AUC、Average Precision、召回率、
+Top-K Lift 等指标。报告使用当时存下来的预测分数和高风险阈值，不重新评分。
 
 
 

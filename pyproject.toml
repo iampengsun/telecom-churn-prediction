@@ -18,7 +18,10 @@ dependencies = [  # 项目运行时需要安装的依赖库
   "pydantic>=2.10,<3",  # 数据验证与类型管理
   "typer>=0.15,<1",  # 命令行工具开发框架
   "anyio>=4.8,<4.12",  # 异步并发兼容库
-  "lightgbm>=4.5,<5"  # 梯度提升树机器学习框架
+  "lightgbm>=4.5,<5",  # 梯度提升树机器学习框架
+  "psycopg[binary]>=3.3,<4",
+  "xgboost>=3.1,<4",
+  "catboost>=1.2.10,<2",
 ]
 
 [dependency-groups]  # 开发环境依赖分组

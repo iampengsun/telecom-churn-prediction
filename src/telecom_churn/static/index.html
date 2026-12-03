@@ -11,16 +11,18 @@
 <body>
   <div class="shell">
     <aside class="sidebar">
-      <a class="brand" href="#overview"><span class="logo" aria-hidden="true">T</span><span>电信客户分析<small>流失预测工作台</small></span></a>
+      <a class="brand" href="/"><span class="logo" aria-hidden="true">T</span><span>电信客户分析<small>流失预测工作台</small></span></a>
       <nav aria-label="工作台导航">
-        <a href="#overview"><span aria-hidden="true">◈</span> 模型概览</a>
-        <a href="#scoring"><span aria-hidden="true">◎</span> 评分与漂移</a>
-        <a href="#risk-list"><span aria-hidden="true">▤</span> 风险名单</a>
-        <a href="#workflow"><span aria-hidden="true">⚙</span> 特征与训练</a>
+        <a href="/"><span aria-hidden="true">1</span> 准备数据</a>
+        <a href="/workflow"><span aria-hidden="true">2</span> 选模型并训练</a>
+        <a href="/overview"><span aria-hidden="true">3</span> 查看模型表现</a>
+        <a href="/scoring"><span aria-hidden="true">4</span> 评分与漂移</a>
+        <a href="/risk-list"><span aria-hidden="true">5</span> 查看风险名单</a>
+        <a href="/reports"><span aria-hidden="true">6</span> 回访与评估</a>
       </nav>
     </aside>
     <main>
-      <header id="overview" class="hero">
+      <header class="hero">
         <div class="hero-heading">
           <div>
             <h1>客户流失风险工作台</h1>
@@ -30,21 +32,29 @@
         </div>
         <div class="connection">
           <label for="api-key">API 密钥</label>
-          <input id="api-key" type="password" autocomplete="off" placeholder="输入访问密钥">
+          <input id="api-key" type="password" autocomplete="off">
           <button id="connect" class="secondary">连接服务</button>
+          <button id="demo" class="secondary">运行样本演示并下载</button>
           <span id="version" class="version">—</span>
         </div>
+        <p id="demo-status" role="status"></p>
       </header>
 
-      <section class="metrics" aria-label="模型指标">
-        <article><span>模型算法</span><strong id="algorithm">—</strong><small>验证集择优</small></article>
+      <section class="metrics" data-page="/overview" hidden aria-label="模型指标">
+        <article><span>模型算法</span><strong id="algorithm">—</strong><small>当前启用</small></article>
         <article><span>测试集 ROC-AUC</span><strong id="auc">—</strong><small>区分流失与留存</small></article>
         <article><span>测试集 Average Precision</span><strong id="ap">—</strong><small>流失客户排序质量</small></article>
         <article><span>测试集 Top-K Lift</span><strong id="lift">—</strong><small id="capacity">—</small></article>
       </section>
 
-      <div id="scoring" class="workspace">
-        <section class="panel input-panel">
+      <section class="panel" data-page="/overview" hidden>
+          <h2>主要预测特征</h2>
+          <p class="hint">验证集置换后 Average Precision 的平均降幅。</p>
+          <div id="importance" class="importance"><p class="empty">等待模型连接</p></div>
+          <a class="next" href="/scoring">下一步：导入客户快照并评分 →</a>
+        </section>
+
+        <section class="panel input-panel" data-page="/scoring" hidden>
           <h2>评分与漂移</h2>
           <p class="hint">每批最多 1,000 条客户快照。漂移检查将输入分布与训练数据比较。</p>
           <div class="actions input-actions">
@@ -58,15 +68,10 @@
             <button id="monitor" class="secondary">检查数据漂移</button>
           </div>
           <p id="message" class="message" role="status"></p>
+          <a class="next" href="/risk-list">下一步：查看风险名单 →</a>
         </section>
 
-        <section class="panel">
-          <h2>主要预测特征</h2>
-          <p class="hint">验证集置换后 Average Precision 的平均降幅。</p>
-          <div id="importance" class="importance"><p class="empty">等待模型连接</p></div>
-        </section>
-      </div>
-
+      <div data-page="/scoring" hidden>
       <section class="panel" id="drift-panel" hidden>
         <div class="section-title">
           <div><h2>数据漂移报告</h2><p id="drift-summary" class="hint"></p></div>
@@ -77,7 +82,9 @@
         </div>
       </section>
 
-      <section class="panel" id="risk-list">
+      </div>
+
+      <section class="panel" id="risk-list" data-page="/risk-list" hidden>
         <div class="section-title">
           <div><h2>客户风险名单 <span id="count"></span></h2><p class="hint" id="risk-summary">按风险分数降序排列。</p></div>
           <button class="secondary" id="download" disabled>导出 CSV</button>
@@ -90,31 +97,76 @@
         </div>
       </section>
 
-      <section class="panel" id="workflow">
-        <div class="section-title">
-          <div><h2>特征与训练</h2><p id="workflow-hint" class="hint">正在读取后台任务状态。</p></div>
-          <span id="job-badge" class="badge" aria-hidden="true">待连接</span>
+      <a class="next" data-page="/risk-list" href="/reports" hidden>下一步：回访与评估 →</a>
+
+      <section class="panel" id="reports" data-page="/reports" hidden>
+        <h2>评估与回访</h2>
+        <div class="report-grid">
+          <form id="evaluate-form"><fieldset><legend>评估带标签的特征</legend>
+            <label>特征 CSV（含 churn 和 label_end_date）<input name="features" type="file" accept=".csv" required></label>
+            <button>评估并下载报告</button><output></output>
+          </fieldset></form>
+          <form id="outcomes-form"><fieldset><legend>验证历史评分</legend>
+            <label>真实事件截止日（不含当天）<input name="data_end" type="date" value="2026-02-01" required></label>
+            <button>评估历史结果</button><output></output>
+          </fieldset></form>
+          <form id="retention-form"><fieldset><legend>导出回访名单</legend>
+            <p class="hint">先计算客户风险，再上传联系资格 CSV，包含 customer_id、contact_allowed、last_contact_at。</p>
+            <label>联系资格 CSV<input name="eligibility" type="file" accept=".csv" required></label>
+            <label>回访人数上限<input name="capacity" type="number" min="1" value="100" required></label>
+            <label>联系间隔（天）<input name="cooldown_days" type="number" min="0" value="14" required></label>
+            <button>筛选并下载名单</button><output></output>
+          </fieldset></form>
         </div>
-        <div class="job-grid">
+      </section>
+
+      <section class="panel" data-page="/">
+        <h2>准备训练数据</h2>
+        <p class="hint">连接服务后，按月从客户、用量、账单、工单和销户记录构建快照。每条快照用未来 30 天的销户情况作为训练标签。</p>
           <form id="features-form">
-            <fieldset disabled>
+            <fieldset>
               <legend>构建训练特征</legend>
               <label>首个快照日期<input type="date" name="start" value="2025-01-01" required></label>
               <label>末个快照日期<input type="date" name="end" value="2025-12-01" required></label>
               <label>源数据可用截止日<input type="date" name="data_end" value="2026-02-01" required></label>
-              <button type="submit">构建特征</button>
+              <button type="submit" disabled>构建特征</button>
             </fieldset>
           </form>
+        <a class="next" href="/workflow">下一步：选模型并训练 →</a>
+      </section>
+      <section class="panel" data-page="/workflow" hidden>
+        <h2>选模型并训练</h2>
+        <p class="hint">勾选一个或多个模型，一次开始训练。所有模型使用相同的数据和日期划分，系统启用验证集平均精度（AP）最高的模型。</p>
           <form id="train-form">
-            <fieldset disabled>
+            <fieldset>
               <legend>训练并启用模型</legend>
-              <label>候选算法<select name="algorithm"><option value="lightgbm">LightGBM</option><option value="logistic">逻辑回归</option><option value="hist_gradient_boosting">直方图梯度提升</option></select></label>
+              <fieldset class="model-options">
+                <legend>训练算法（可多选）</legend>
+                <label><input type="checkbox" name="algorithm" value="lightgbm" checked> LightGBM</label>
+                <label><input type="checkbox" name="algorithm" value="xgboost"> XGBoost</label>
+                <label><input type="checkbox" name="algorithm" value="catboost"> CatBoost</label>
+                <label><input type="checkbox" name="algorithm" value="logistic"> 逻辑回归</label>
+                <label><input type="checkbox" name="algorithm" value="random_forest"> 随机森林</label>
+                <label><input type="checkbox" name="algorithm" value="hist_gradient_boosting"> 直方图梯度提升</label>
+              </fieldset>
               <label>验证集起始日<input type="date" name="validation_start" value="2025-08-01" required></label>
               <label>测试集起始日<input type="date" name="test_start" value="2025-10-01" required></label>
-              <button type="submit">开始训练</button>
+              <button type="submit" disabled>开始训练</button>
             </fieldset>
           </form>
+        <div id="comparison" hidden>
+          <h3>当前模型版本的验证集比较</h3>
+          <p id="comparison-version" class="hint"></p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>模型</th><th>平均精度（AP）</th><th>ROC-AUC</th><th>Top-K Lift</th><th>启用状态</th></tr></thead>
+            <tbody id="comparison-rows"></tbody>
+          </table></div>
         </div>
+        <a class="next" href="/overview">下一步：查看已启用模型的表现 →</a>
+      </section>
+      <section class="panel" data-page="/ /workflow">
+        <span id="job-badge" class="badge">待连接</span>
+        <p id="workflow-hint" class="hint">正在读取训练数据状态。</p>
         <p id="job-message" class="message" role="status"></p>
       </section>
     </main>

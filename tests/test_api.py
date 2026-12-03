@@ -1,7 +1,12 @@
+from datetime import date
+
 import numpy as np
+import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 from telecom_churn.api import create_app
+from telecom_churn.outcomes import evaluate_outcomes
 from telecom_churn.scoring import score_customers
 
 
@@ -9,8 +14,10 @@ def test_api_predictions_equal_batch(model_dir, payload, latest, bundle):
     with TestClient(create_app(model_dir)) as client:
         assert client.get("/health").status_code == 200
         assert client.get("/ready").status_code == 200
-        assert client.get("/").status_code == 200
-        assert client.get("/static/app.js").status_code == 200
+        for path in ("/", "/static/style.css", "/static/app.js"):
+            response = client.get(path)
+            assert response.status_code == 200
+            assert response.headers["Cache-Control"] == "no-store"
         response = client.post("/api/v1/predict", json=payload)
         assert response.status_code == 200
         assert response.headers["X-Request-ID"]
@@ -37,6 +44,38 @@ def test_authentication(model_dir, payload):
         assert client.get("/health").status_code == 200
 
 
+def test_api_records_predictions_and_evaluates_mature_windows(
+    model_dir, payload, prediction_database, monkeypatch
+):
+    monkeypatch.setenv("CHURN_DATABASE_URL", prediction_database)
+    customers = payload["customers"]
+    for row in customers:
+        row["snapshot_date"] = "2025-12-01"
+    customers.append({**customers[0], "snapshot_date": "2025-12-03"})
+    with TestClient(create_app(model_dir)) as client:
+        response = client.post("/api/v1/predict", json=payload)
+        assert response.status_code == 200
+        assert client.post("/api/v1/predict", json=payload).status_code == 200
+
+    events = pd.DataFrame(
+        {
+            "customer_id": [row["customer_id"] for row in customers[:3]],
+            "event_at": pd.to_datetime(["2025-12-01", "2025-12-31", "2025-12-15"]),
+            "event_type": ["port_out", "voluntary_close", "involuntary_close"],
+        }
+    )
+    report, rows = evaluate_outcomes(prediction_database, events, date(2026, 1, 1))
+    assert (report["predictions"], report["mature"], report["pending"]) == (4, 3, 1)
+    version = response.json()[0]["model_version"]
+    assert report["models"][version]["by_snapshot_date"]["2025-12-01"]["positives"] == 1
+    assert report["models"][version]["by_region"][customers[0]["region"]]["positives"] == 1
+    assert rows.loc[rows["label_status"] == "pending", "churn"].isna().all()
+    stored = rows.set_index(["customer_id", "snapshot_date"])["risk_score"]
+    for prediction in response.json():
+        key = (prediction["customer_id"], pd.Timestamp(prediction["snapshot_date"]))
+        assert stored.loc[key] == prediction["risk_score"]
+
+
 def test_unavailable_model(tmp_path):
     with TestClient(create_app(tmp_path)) as client:
         assert client.get("/health").status_code == 200
@@ -58,15 +97,14 @@ def test_invalid_payloads(model_dir, payload):
         assert client.post("/api/v1/predict", json=payload).status_code == 422
 
 
-def test_production_requires_auth(monkeypatch, tmp_path):
-    import pytest
-
-    monkeypatch.setenv("CHURN_ENV", "production")
-    with pytest.raises(ValueError, match="CHURN_API_KEY"):
-        create_app(tmp_path, api_key="")
-
-
-def test_browser_workflow(raw_dir, tmp_path, payload):
+@pytest.mark.parametrize(
+    "algorithms",
+    [
+        "lightgbm",
+        ["lightgbm", "random_forest", "logistic", "hist_gradient_boosting", "xgboost", "catboost"],
+    ],
+)
+def test_browser_workflow(raw_dir, tmp_path, payload, algorithms):
     import shutil
     import time
 
@@ -97,9 +135,15 @@ def test_browser_workflow(raw_dir, tmp_path, payload):
         assert state["feature_source"] == "web"
         assert state["job"]["result"]["rows"] > 0
 
-        fit = client.post("/api/v1/workflow/train", json={"algorithm": "logistic"}, headers=headers)
+        fit = client.post("/api/v1/workflow/train", json={"algorithm": algorithms}, headers=headers)
         assert fit.status_code == 202
         state = wait_for_job(client, fit.json()["id"])
+        meta = client.get("/api/v1/model", headers=headers).json()
+        comparison = meta["validation_comparison"]
+        assert set(comparison) == set([algorithms] if isinstance(algorithms, str) else algorithms)
+        assert meta["selected_algorithm"] == max(
+            comparison, key=lambda n: comparison[n]["average_precision"]
+        )
         version = state["job"]["result"]["model_version"]
         assert client.get("/ready").json()["model_version"] == version
 
@@ -113,21 +157,16 @@ def test_browser_workflow(raw_dir, tmp_path, payload):
         assert client.post("/api/v1/monitor", json=duplicate, headers=headers).status_code == 422
 
 
-def test_production_disables_background_jobs(monkeypatch, model_dir, tmp_path):
-    monkeypatch.setenv("CHURN_ENV", "production")
+def test_workflow_with_missing_data(model_dir, tmp_path):
     with TestClient(create_app(model_dir, api_key="secret", data_dir=tmp_path)) as client:
         headers = {"X-API-Key": "secret"}
         state = client.get("/api/v1/workflow", headers=headers).json()
-        assert state["enabled"] is False
-        for action in ("features", "train"):
-            assert (
-                client.post(f"/api/v1/workflow/{action}", json={}, headers=headers).status_code
-                == 403
-            )
+        assert state["enabled"]
+        assert not state["can_build"]
+        assert client.post("/api/v1/workflow/features", json={}, headers=headers).status_code == 409
 
 
-def test_unkeyed_workflow_requires_local_browser(monkeypatch, tmp_path):
-    monkeypatch.setenv("CHURN_ENV", "development")
+def test_unkeyed_workflow_requires_local_browser(tmp_path):
     app = create_app(tmp_path / "artifacts", api_key="", data_dir=tmp_path)
     with TestClient(app, base_url="http://external.example", client=("127.0.0.1", 5000)) as client:
         assert client.post("/api/v1/workflow/features", json={}).status_code == 403

@@ -329,7 +329,7 @@ uv run --frozen churn serve
 
 `module` 指定以模块方式启动，`args` 是子命令参数，`cwd` 是运行目录。在 `predict` 或 `score_customers` 中设置断点，选择“客户流失 API”并按 F5，再从页面提交请求，检查特征、分数和阈值。
 
-本地默认不配置密钥；部署时配置 `CHURN_API_KEY` 和 `CHURN_ENV=production`。
+工作台使用 `CHURN_API_KEY` 验证请求。
 
 ## 17. 第二次运行与交付检查
 
@@ -489,11 +489,12 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
-      CHURN_ENV: production
       CHURN_MODEL_PATH: /app/artifacts
       CHURN_API_KEY: ${CHURN_API_KEY:?CHURN_API_KEY is required}
     volumes:
-      - ./artifacts:/app/artifacts:ro
+      - ./artifacts:/app/artifacts
+      - ./data:/app/data
+      - ./data/bundled:/app/data/bundled:ro
     restart: unless-stopped
     read_only: true
     tmpfs:

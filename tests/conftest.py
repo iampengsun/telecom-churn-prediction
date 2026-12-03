@@ -1,10 +1,29 @@
+import os
 from pathlib import Path
+from uuid import uuid4
 
 import pandas as pd
+import psycopg
 import pytest
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
 from telecom_churn.features import build_dataset
 from telecom_churn.modeling import load_model, train
+
+
+@pytest.fixture
+def prediction_database():
+    url = os.getenv("CHURN_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Set CHURN_TEST_DATABASE_URL to run PostgreSQL integration tests")
+    schema = sql.Identifier(f"churn_test_{uuid4().hex}")
+    with psycopg.connect(url, autocommit=True, connect_timeout=5) as connection:
+        connection.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+        try:
+            yield make_conninfo(url, options=f"-c search_path={schema.string}")
+        finally:
+            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
 
 
 @pytest.fixture(scope="session")

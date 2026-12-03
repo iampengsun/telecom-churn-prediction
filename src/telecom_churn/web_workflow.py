@@ -8,7 +8,7 @@ from ipaddress import ip_address
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -31,19 +31,24 @@ class BuildRequest(BaseModel):
     data_end: date = date(2026, 2, 1)
 
 
+Algorithm = Literal[
+    "logistic", "hist_gradient_boosting", "lightgbm", "random_forest", "xgboost", "catboost"
+]
+
+
 class TrainRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     validation_start: date = date(2025, 8, 1)
     test_start: date = date(2025, 10, 1)
-    algorithm: Literal["logistic", "hist_gradient_boosting", "lightgbm"] = "lightgbm"
+    algorithm: Algorithm | Annotated[list[Algorithm], Field(min_length=1, max_length=6)] = (
+        "lightgbm"
+    )
     seed: int = Field(default=42, ge=0, le=2**32 - 1)
     top_fraction: float = Field(default=0.1, gt=0, lt=0.5)
 
 
-def workflow_router(
-    app, authenticate, model_path: Path, data_dir: Path, enabled: bool, requires_key: bool
-):
+def workflow_router(app, authenticate, model_path: Path, data_dir: Path, requires_key: bool):
     router = APIRouter(prefix="/api/v1/workflow", dependencies=[Depends(authenticate)])
     raw_dir = data_dir / "bundled"
     dataset = data_dir / "web-features.zip"
@@ -52,7 +57,7 @@ def workflow_router(
     lock = Lock()
 
     def authorize_job(request: Request):
-        if requires_key or not enabled:
+        if requires_key:
             return
         peer = request.client.host if request.client else ""
         try:
@@ -63,12 +68,10 @@ def workflow_router(
             raise HTTPException(403, "无密钥的后台任务只允许从本机访问")
 
     def availability():
-        can_train = enabled and not (
-            model_path.is_file() or (model_path / "model.joblib").is_file()
-        )
+        can_train = not (model_path.is_file() or (model_path / "model.joblib").is_file())
         return {
-            "enabled": enabled,
-            "can_build": enabled and raw_dir.is_dir(),
+            "enabled": True,
+            "can_build": raw_dir.is_dir(),
             "can_train": can_train,
             "feature_source": (
                 "web" if dataset.is_file() else "cli" if cli_dataset.is_file() else None
@@ -110,6 +113,7 @@ def workflow_router(
             model_path,
             **payload.model_dump(mode="json"),
             source_metadata=metadata,
+            compare_baseline=False,
         )
         bundle = load_model(output)
         app.state.bundle = bundle
@@ -131,8 +135,6 @@ def workflow_router(
     def submit(action, payload):
         nonlocal latest
         with lock:
-            if not enabled:
-                raise HTTPException(403, "后台任务仅在本地开发模式可用")
             if latest and latest["status"] == "running":
                 raise HTTPException(409, "已有后台任务运行中")
             settings = availability()

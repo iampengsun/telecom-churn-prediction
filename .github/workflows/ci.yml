@@ -5,6 +5,20 @@ on: # 声明哪些 GitHub 事件会触发这套自动检查。
 jobs: # 定义工作流中的作业；每个作业是一组在指定环境执行的步骤。
   test: # 当前作业的标识，名称为 test，负责安装、检查、测试和构建。
     runs-on: ubuntu-24.04 # 使用 GitHub 提供的 Ubuntu 24.04 Linux 执行机器（runner）。
+    services:
+      postgres:
+        image: postgres:18.6-alpine3.24
+        env:
+          POSTGRES_DB: churn_test
+          POSTGRES_USER: churn_test
+          POSTGRES_PASSWORD: churn_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U churn_test -d churn_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps: # 列出同一作业依次执行的步骤；普通步骤失败后，后续普通步骤会跳过。
       - uses: actions/checkout@v5 # 调用检出代码的 Action，将当前运行对应的仓库代码放入工作目录；v5 是其版本。
       - uses: actions/setup-python@v6 # 调用准备 Python 解释器的 Action；v6 是 Action 版本。
@@ -20,6 +34,8 @@ jobs: # 定义工作流中的作业；每个作业是一组在指定环境执行
       - name: Check formatting # 步骤显示名称：检查代码排版是否符合统一格式。
         run: uv run --frozen ruff format --check src tests # 只检查格式，不改文件；需要重新格式化时此步骤失败。
       - name: Unit and integration tests # 步骤显示名称：验证局部逻辑以及多个组件之间的衔接。
+        env:
+          CHURN_TEST_DATABASE_URL: postgresql://churn_test:churn_test@127.0.0.1:5432/churn_test
         run: uv run --frozen pytest --cov=telecom_churn --cov-report=xml # 执行测试并统计项目包的覆盖率，生成 coverage.xml；失败会阻止后续普通步骤。
       - name: Build distributions # 步骤显示名称：把项目整理为可安装的 Python 发行包。
         run: uv build # 调用配置的 Hatchling 构建后端，在 dist/ 生成 wheel 和源码分发包；不部署服务。

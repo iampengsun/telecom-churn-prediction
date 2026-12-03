@@ -49,7 +49,13 @@ def test_cli_pipeline(tmp_path):
     latest.to_csv(feature_file, index=False)
     scores = tmp_path / "scores.csv"
     invoke(
-        "score", "--features", str(feature_file), "--model", str(artifacts), "--output", str(scores)
+        "score",
+        "--features",
+        str(feature_file),
+        "--model",
+        str(artifacts),
+        "--output",
+        str(scores),
     )
     scored = pd.read_csv(scores)
     assert len(scored) == len(latest)
@@ -86,6 +92,36 @@ def test_cli_pipeline(tmp_path):
     selected = pd.read_csv(output)
     assert 0 < len(selected) <= 5
     assert selected["risk_level"].eq("high").all()
+
+
+def test_cli_postgres_outcome_report(tmp_path, latest, model_dir, bundle, prediction_database):
+    features = tmp_path / "latest.csv"
+    latest.to_csv(features, index=False)
+    invoke(
+        "score",
+        "--features",
+        str(features),
+        "--model",
+        str(model_dir),
+        "--database-url",
+        prediction_database,
+    )
+    labels = tmp_path / "outcomes.csv"
+    invoke(
+        "evaluate-outcomes",
+        "--database-url",
+        prediction_database,
+        "--data-end",
+        "2026-02-01",
+        "--labels-output",
+        str(labels),
+    )
+    report = json.loads((tmp_path / "reports" / "outcomes.json").read_text())
+    assert report["models"][bundle["metadata"]["model_version"]]["mature"] == len(latest)
+    pd.testing.assert_series_equal(
+        pd.read_csv(labels).set_index("customer_id")["churn"].sort_index(),
+        latest.set_index("customer_id")["churn"].sort_index(),
+    )
 
 
 def test_cli_requires_mature_labels(tmp_path):
